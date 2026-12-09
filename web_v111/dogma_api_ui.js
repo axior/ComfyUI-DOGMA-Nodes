@@ -228,7 +228,6 @@ export class PlatformUI {
   const footer=el('footer','','dap-card-footer'),caption=el('span',title+(job.index!==undefined?' / '+(job.index+1):'')+(file?' - '+savedFilename(job,index):''),'dap-result-name');caption.title=caption.textContent;
   footer.append(caption);if(!file)footer.append(el('span','','dap-job-state'));footer.append(el('span',[job.project,job.scene].filter(Boolean).join(' / '),'dap-card-tags'),el('span','','dap-elapsed'));card.append(footer);
   if(job.warning)card.append(el('p',job.warning,'dap-card-error'));
-  if(job.mediaNotice)card.append(el('p',job.mediaNotice,'dap-operation-note'));
   card.append(el('span','','dap-error-countdown'));
   if(!this.cards.has(job.id))this.cards.set(job.id,[]);this.cards.get(job.id).push(card);return card;
  }

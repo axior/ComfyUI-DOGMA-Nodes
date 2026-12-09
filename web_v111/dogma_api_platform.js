@@ -1,6 +1,6 @@
 import { app } from '../../scripts/app.js';
 import { api } from '../../scripts/api.js';
-import { PlatformUI } from './dogma_api_ui.js?v=1.0.65';
+import { PlatformUI } from './dogma_api_ui.js?v=1.0.66';
 import { ALL_FAMILIES,copy,migrateState,activeReferences,inputSpec,viewParameters,parameterSpecs,modelValues,modelType,modelParameters,parameterKey,happywanMediaInputs,mediaKind } from './dogma_api_core.js?v=1.0.65';
 const ROOT=new URL('.',import.meta.url);
 const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('dogma_api_platform.css?v=1.0.65',ROOT);document.head.append(css);

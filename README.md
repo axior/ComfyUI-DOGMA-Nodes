@@ -291,3 +291,8 @@ Requires a ComfyUI version containing GeminiNanoBanana3, already present in the 
 - Preserve all node identifiers, model settings and existing workflows. No local installation or Comfy core modification. Add imageio-ffmpeg dependency for the same conversion path on Windows and pods.
 
 Tested with real video/audio conversions, simulated queue/error/Stop/retry sequences, and browser playback of a real HappyWan edit and its source: gallery divider, viewer divider, Compare toggle, seek and cleanup. No paid generation launched by these tests. This prevents invalid input and stale UI state from blocking DOGMA; it cannot guarantee recovery from every upstream service or Comfy core failure.
+
+
+## DOGMA 1.0.66 — Conversion notice placement
+
+Keep the HappyWan video conversion notice only in the gray status line above the gallery. Remove its duplicate orange text from both pending and completed output cards. Conversion, saved metadata, comparison and generation behavior are unchanged. Existing workflows remain compatible.
