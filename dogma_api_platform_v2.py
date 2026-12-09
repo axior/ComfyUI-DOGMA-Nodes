@@ -234,6 +234,7 @@ def _save_prefix(data):
 
 
 class DOGMAAPIImageOutputV2:
+    INPUT_IS_LIST=True
     @classmethod
     def INPUT_TYPES(cls):
         return {'required':{'images':('IMAGE',),'metadata':('STRING',)},'hidden':{'prompt':'PROMPT','extra_pnginfo':'EXTRA_PNGINFO'}}
@@ -244,11 +245,18 @@ class DOGMAAPIImageOutputV2:
 
     def save(self,images,metadata,prompt=None,extra_pnginfo=None):
         from nodes import SaveImage
+        metadata=metadata[0] if isinstance(metadata,list) else metadata
+        prompt=prompt[0] if isinstance(prompt,list) else prompt
+        extra_pnginfo=extra_pnginfo[0] if isinstance(extra_pnginfo,list) else extra_pnginfo
         data=json.loads(metadata)
-        # Same output and metadata behavior as the native SaveImage node.
-        result=SaveImage().save_images(images,_save_prefix(data),prompt,extra_pnginfo)
-        record=_record(metadata,result['ui']['images'],'image')
-        return {'ui':{**result['ui'],'dogma_records':[record]},'result':()}
+        # Native API nodes may return separate image batches with different sizes/channels.
+        batches=images if isinstance(images,list) else [images]
+        files=[]
+        saver=SaveImage()
+        for batch in batches:
+            files.extend(saver.save_images(batch,_save_prefix(data),prompt,extra_pnginfo)['ui']['images'])
+        record=_record(metadata,files,'image')
+        return {'ui':{'images':files,'dogma_records':[record]},'result':()}
 
 
 class DOGMAAPIVideoOutputV2:

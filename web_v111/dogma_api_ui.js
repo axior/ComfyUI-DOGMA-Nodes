@@ -1,4 +1,4 @@
-import {ALL_FAMILIES,copy,families,orderedFamilies,plannedJobs,compileBatch,validateState,titleParts,todayCode,filterResults,migrateState,activeReferences,visibleReferences,choicesFor,sortedChoices,safeName,orderResults,savedFilename,preparedMask,mediaKind,videoEngine,modelParameters,parameterKey} from './dogma_api_core.js?v=1.0.63';
+import {ALL_FAMILIES,copy,families,orderedFamilies,plannedJobs,compileBatch,validateState,titleParts,todayCode,filterResults,migrateState,activeReferences,visibleReferences,choicesFor,sortedChoices,safeName,orderResults,savedFilename,preparedMask,mediaKind,videoEngine,modelParameters,parameterKey,NANO_MODELS,selectNanoModel} from './dogma_api_core.js?v=1.0.64';
 import {icon} from './dogma_api_icons.js?v=1.0.57';
 import {hoverCompare,openViewer} from './dogma_api_viewer.js?v=1.0.60';
 import {modelReorder} from './dogma_api_model_order.js?v=1.0.61';
@@ -9,7 +9,7 @@ export const btn=(text,fn,cls='',aria=text)=>{const b=el('button',text,cls);b.ty
 export const ib=(name,label,fn,cls='')=>{const b=btn('',fn,'dap-icon-button '+cls,label);b.append(icon(name));return b;};
 const terminal=new Set(['completed','failed','cancelled','missing']);
 const enumValues={aspect_ratio:['auto','1:1','2:3','3:2','3:4','4:3','4:5','5:4','9:16','16:9','21:9'],resolution:['1K','2K','4K'],'model.background':['auto','opaque','transparent'],'model.quality':['low','medium','high'],'model.size':['auto','1024x1024','1536x1024','1024x1536','2048x2048','2048x1152','1152x2048','3840x2160','2160x3840','Custom'],'model.size_preset':['Custom'],'model.resolution':['480p','720p','1080p','4k'],'model.ratio':['adaptive','16:9','4:3','1:1','3:4','9:16','21:9'],'model.task_type':['reference','edit','extend','auto'],'model.output_format':['mp4'],response_modalities:['IMAGE','IMAGE+TEXT']};
-const displayName=k=>({'model.task_type':'TASK','model.generate_audio':'AUDIO','model.duration':'DURATION / SEC','model.auto_downscale':'AUTO DOWNSCALE','model.auto_upscale':'AUTO UPSCALE'})[k]||k.replace(/^model\./,'').replaceAll('_',' ').toUpperCase();
+const displayName=k=>({'model.task_type':'TASK','model.generate_audio':'AUDIO','model.duration':'DURATION / SEC','model.auto_downscale':'AUTO DOWNSCALE','model.auto_upscale':'AUTO UPSCALE'})[k]||k.replace(/^(?:model|resolution)\./,'').replaceAll('_',' ').toUpperCase();
 export class PlatformUI {
  constructor(bridge){this.bridge=bridge;this.state=bridge.load();this.library=[];this.selection=[];this.cards=new Map();this.urls=new Set();this.closed=false;this.busy=false;}
  save(){if(!this.closed)this.bridge.save(this.state);}
@@ -161,9 +161,11 @@ export class PlatformUI {
   body.append(el('div','Richieste in parallelo · Seed diversi','dap-field-hint'));
 
   if(f.key==='happywan'&&videoEngine(this.state)!=='frames')this.field(body,'TASK',m.task||'reference',v=>{m.task=v;this.save();this.renderControls();this.refreshPrices();},{choices:['reference','edit','extend']});
+  if(f.key==='nano')this.field(body,'MODEL',m.engine==='nano3'?NANO_MODELS[0]:m.parameters.model,v=>{selectNanoModel(this.state,v);this.bridge.changeModel?.(this.state,f);this.save();this.renderControls();this.refreshPrices();this.recheckValidation();},{choices:NANO_MODELS});
   const values=modelParameters(this.state,f);
   const nativeSpecs=this.bridge.parameterSpecs?.(this.state,f);const entries=nativeSpecs&&Object.keys(nativeSpecs).length?Object.keys(nativeSpecs).map(key=>[key,values[key]??nativeSpecs[key][1]?.default??choicesFor(nativeSpecs[key])?.[0]??'']):Object.entries(values);
   for(const [key,value] of entries){
+   if(f.key==='nano'&&key==='model')continue;
    if(['prompt','model.prompt','system_prompt','seed','model.seed','n'].includes(key)||key.startsWith('control_after_generate')||key.endsWith('asset_id'))continue;
    const opts={};if(enumValues[key])opts.choices=enumValues[key];
    if(key==='model'){if(f.key==='nano')opts.choices=['gemini-3-pro-image-preview','Nano Banana 2 (Gemini 3.1 Flash Image)'];else opts.readonly=true;}
@@ -172,7 +174,7 @@ export class PlatformUI {
    const spec=this.bridge.inputSpec?.(this.state,f,key);
    if(spec){const info=spec[1]||{};if(Array.isArray(spec[0]))opts.choices=spec[0];else if(choicesFor(spec))opts.choices=choicesFor(spec);if(info.min!==undefined)opts.min=info.min;if(info.max!==undefined)opts.max=info.max;if(info.step!==undefined)opts.step=info.step;}
    if(opts.choices){opts.choices=sortedChoices(key,opts.choices);delete opts.readonly;}
-   this.field(body,displayName(key),value,v=>{values[key]=typeof value==='boolean'?v:typeof value==='number'?Number(v):v;if(key==='model'){this.bridge.changeModel?.(this.state,f);this.renderControls();}this.save();this.refreshPrices();this.recheckValidation();},opts);
+   this.field(body,displayName(key),value,v=>{values[key]=typeof value==='boolean'?v:typeof value==='number'?Number(v):v;if(key==='model'||spec?.[0]==='COMFY_DYNAMICCOMBO_V3'){this.bridge.changeModel?.(this.state,f);this.renderControls();}this.save();this.refreshPrices();this.recheckValidation();},opts);
   }
   if(values.system_prompt!==undefined){const advanced=el('details','','dap-advanced');advanced.append(el('summary','SYSTEM PROMPT'));const text=el('textarea');text.value=values.system_prompt;text.setAttribute('aria-label',f.name+' system prompt');text.oninput=()=>{values.system_prompt=text.value;this.save();};advanced.append(text);body.append(advanced);}
   if(f.key==='happywan')body.append(el('div',videoEngine(this.state)==='frames'?'Usa un First frame, un Last frame o entrambi.':m.task==='edit'?'Il primo video è quello da modificare (@Video1). Gli altri sono reference. La durata segue il video sorgente.':m.task==='extend'?'Usa un solo video. L’output contiene soltanto la nuova parte; descrivi nel prompt se continuare prima o dopo.':'Senza reference genera dal testo. Reference: @Image1, @Video1, @Audio1, numerate separatamente per tipo.','dap-field-hint'));

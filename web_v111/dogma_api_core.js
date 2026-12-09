@@ -7,10 +7,13 @@ export const FAMILIES=[
 ];
 export const VIDEO_FAMILIES=[{key:'seedance',name:'Seedance',short:'V',type:'ByteDance2ReferenceNodeV2'},{key:'happywan',name:'HappyWan',short:'HW',type:'HappyWanReferenceToVideoApi'}];
 const HAPPYWAN_DEFAULT={"enabled":false,"expanded":false,"quantity":1,"task":"reference","parameters":{"model":"happywan","model.resolution":"720P","model.ratio":"adaptive","model.duration":"5","model.audio":true,"model.seed":42,"model.watermark":false},"frames":{"model":"happywan","model.resolution":"720P","model.ratio":"adaptive","model.duration":"5","model.audio":true,"model.seed":42,"model.watermark":false},"edit":{"model":"happywan","model.resolution":"720P","model.audio":true,"model.seed":42,"model.watermark":false},"extend":{"model":"happywan","model.resolution":"720P","model.duration":"5","model.audio":true,"model.seed":42,"model.watermark":false}};
+export const NANO_MODELS=['Nano Banana 3','gemini-3-pro-image-preview','Nano Banana 2 (Gemini 3.1 Flash Image)'];
+const NANO3_DEFAULT={"resolution":"2K","resolution.aspect_ratio":"auto","background":"auto","thinking_level":"MEDIUM","seed":42,"response_modalities":"IMAGE","system_prompt":"Follow the user prompt and the assigned roles of the reference images precisely."};
+export function selectNanoModel(s,value){const m=s.models.nano;m.engine=value===NANO_MODELS[0]?'nano3':'legacy';if(m.engine==='legacy')m.parameters.model=value;}
 export const videoEngine=s=>s.models.seedance?.engine||'reference';
-export const parameterKey=(s,f)=>f.key==='happywan'?(videoEngine(s)==='frames'?'frames':s.models.happywan.task==='edit'?'edit':s.models.happywan.task==='extend'?'extend':'parameters'):(s.models[f.key].engine==='frames'?'frames':'parameters');
+export const parameterKey=(s,f)=>f.key==='nano'&&s.models.nano.engine==='nano3'?'nano3':f.key==='happywan'?(videoEngine(s)==='frames'?'frames':s.models.happywan.task==='edit'?'edit':s.models.happywan.task==='extend'?'extend':'parameters'):(s.models[f.key].engine==='frames'?'frames':'parameters');
 export const modelParameters=(s,f)=>s.models[f.key][parameterKey(s,f)];
-export const modelType=(s,f)=>f.key==='happywan'?({frames:'HappyWanImageToVideoApi',edit:'HappyWanVideoEditApi',extend:'HappyWanVideoExtendApi',parameters:f.type}[parameterKey(s,f)]):(parameterKey(s,f)==='frames'?'ByteDance2FirstLastFrameNode':f.type);
+export const modelType=(s,f)=>f.key==='nano'&&s.models.nano.engine==='nano3'?'GeminiNanoBanana3':f.key==='happywan'?({frames:'HappyWanImageToVideoApi',edit:'HappyWanVideoEditApi',extend:'HappyWanVideoExtendApi',parameters:f.type}[parameterKey(s,f)]):(parameterKey(s,f)==='frames'?'ByteDance2FirstLastFrameNode':f.type);
 export const ALL_FAMILIES=[...FAMILIES,...VIDEO_FAMILIES];
 export const families=s=>s.mode==='video'?VIDEO_FAMILIES:FAMILIES;
 export function orderedFamilies(s){
@@ -57,6 +60,7 @@ export function migrateState(raw){
  s.workspace ||= '';s.library ||= [];s.results ||= [];s.references ||= [];s.filters ||= {models:[],project:'*',scene:'*',kind:'all',workspace:'*'};s.density ??= 45;s.workExpanded ??= false;
  for(const m of Object.values(s.models||{})){m.parameters ||= m.variants?.[0]||{};delete m.variants;delete m.editVariant;delete m.seedMode;}
  s.models.happywan ||= copy(HAPPYWAN_DEFAULT);
+ s.models.nano.nano3 ||= copy(NANO3_DEFAULT);
  s.filters.hideErrors ??= false;s.videoRepair ??= false;s.compareEnabled ??= true;
  s.modelOrder=[...new Set([...(Array.isArray(s.modelOrder)?s.modelOrder:[]),...ALL_FAMILIES.map(f=>f.key)])].filter(key=>ALL_FAMILIES.some(f=>f.key===key));
  for(const [i,r] of s.references.entries()){r.kind ||= 'image';r.role ||= 'reference';const legacyMask=raw.schema===1&&i===0&&!!raw.maskEnabled;r.process ||= {enabled:legacyMask,mask:legacyMask,maskMode:'edit',invert:false,flip:false,crop:false,resizeMpx:false,megapixels:1,expand:0,blur:0,fillHoles:false,targetWidth:0,targetHeight:0,source:'paint',prompt:'',segment:0,background:'#ff00ff'};}
@@ -76,6 +80,14 @@ export function mediaKind(file){
 }
 function dimensionError(f,fields,message){return Object.assign(new Error(`${f.name}: ${message}`),{family:f.key,fields});}
 function validateDimensions(f,p,specFor){
+ if(f.key==='nano'&&Object.hasOwn(p,'thinking_level')){
+  if(p.resolution!=='custom')return;
+  for(const key of ['resolution.width','resolution.height']){const n=Number(p[key]),info=specFor?.(f,key)?.[1]||{},min=info.min??512,max=info.max??5632;if(!Number.isInteger(n)||n<min||n>max)throw dimensionError(f,[key],`${key.split('.').at(-1).toUpperCase()} = ${p[key]}. Inserisci un intero da ${min} a ${max}.`);}
+  const w=Number(p['resolution.width']),h=Number(p['resolution.height']),fields=['resolution.width','resolution.height'];
+  if(w*h>2048*2048)throw dimensionError(f,fields,`Nano Banana 3: ${w} × ${h} supera il limite Custom di 4.19 MP.`);
+  if(Math.max(w,h)>8*Math.min(w,h))throw dimensionError(f,fields,'Nano Banana 3: il rapporto Custom massimo è 8:1.');
+  return;
+ }
  const seedream=f.key==='seedream',model=String(p.model||'').toLowerCase();
  const modern=seedream&&(/5[.-]5/.test(model)||/5[.-]0.*(?:pro|flash)/.test(model));
  const preset=seedream&&p['model.size_preset']&&p['model.size_preset']!=='Custom';
@@ -146,7 +158,7 @@ export function compileBatch(s,jobs,baseSeed,specFor){
   images.push({ref,link});
  });
  let nanoBatch=null;
- if(s.mode==='image'&&s.models.nano?.enabled&&images.length){nanoBatch=images[0].link;images.slice(1).forEach((img,i)=>{const id=String(9800+i);output[id]={class_type:'ImageBatch',inputs:{image1:nanoBatch,image2:img.link}};nanoBatch=[id,0];});}
+ if(s.mode==='image'&&s.models.nano?.enabled&&s.models.nano.engine!=='nano3'&&images.length){nanoBatch=images[0].link;images.slice(1).forEach((img,i)=>{const id=String(9800+i);output[id]={class_type:'ImageBatch',inputs:{image1:nanoBatch,image2:img.link}};nanoBatch=[id,0];});}
  jobs.forEach((job,i)=>{
   const f=ALL_FAMILIES.find(f=>f.key===job.family),m=s.models[f.key],inputs=copy(modelParameters(s,f));
   for(const k of Object.keys(inputs))if(k.startsWith('control_after_generate')||k==='n')delete inputs[k];
@@ -161,10 +173,10 @@ export function compileBatch(s,jobs,baseSeed,specFor){
     const first=images.find(x=>x.ref.role==='first')||images.find(x=>x.ref.role!=='last');const last=images.find(x=>x.ref.role==='last')||images.filter(x=>x!==first)[0];
     if(first)inputs.first_frame=first.link;if(last)inputs.last_frame=last.link;
    }else{images.forEach((x,j)=>inputs[`model.reference_images.image_${j+1}`]=x.link);videos.forEach((x,j)=>inputs[`model.reference_videos.video_${j+1}`]=x.link);}
-  }else if(f.key==='nano'){if(nanoBatch)inputs.images=nanoBatch;}
+  }else if(f.key==='nano'){if(type==='GeminiNanoBanana3')images.forEach((x,j)=>inputs[`images.image_${j+1}`]=x.link);else if(nanoBatch)inputs.images=nanoBatch;}
   else{if(f.key==='gpt')inputs.n=1;images.forEach((x,j)=>inputs[`${f.key==='flux'?'':'model.'}images.image_${j+1}`]=x.link);}
   const gen=String(10000+i*10),save=String(10001+i*10);
-  Object.assign(job,{seed,generator:gen,output:save,videoRepair:s.mode==='video'&&f.key==='seedance'&&!!s.videoRepair,project:s.project||'',scene:s.scene||'',workspace:s.workspace||'',filename:titleParts(s).join('_'),imageEdit:s.mode==='image'&&s.imageEdit,baseReference:s.mode==='image'&&s.imageEdit&&images.length?copy(images[0].ref):null,prompt,parameters:copy(inputs)});
+  Object.assign(job,{seed,generator:gen,output:save,videoRepair:s.mode==='video'&&f.key==='seedance'&&!!s.videoRepair,modelType:type,project:s.project||'',scene:s.scene||'',workspace:s.workspace||'',filename:titleParts(s).join('_'),imageEdit:s.mode==='image'&&s.imageEdit,baseReference:s.mode==='image'&&s.imageEdit&&images.length?copy(images[0].ref):null,prompt,parameters:copy(inputs)});
   if(job.baseReference)delete job.baseReference.editorDraft;
   output[gen]={class_type:type,inputs,_meta:{title:`${f.name} ${job.index+1}`}};
   const metadata={...copy(job),session:s.session,prefix:prefix(s,f),date:s.dateMode==='today'?todayCode():s.date,appendDate:s.appendDate};delete metadata.images;delete metadata.parameters;

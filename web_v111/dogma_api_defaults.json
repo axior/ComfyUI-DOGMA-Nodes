@@ -27,6 +27,15 @@
         "resolution": "2K",
         "response_modalities": "IMAGE",
         "system_prompt": "Follow the user prompt and the assigned roles of the reference images precisely."
+      },
+      "nano3": {
+        "resolution": "2K",
+        "resolution.aspect_ratio": "auto",
+        "background": "auto",
+        "thinking_level": "MEDIUM",
+        "seed": 42,
+        "response_modalities": "IMAGE",
+        "system_prompt": "Follow the user prompt and the assigned roles of the reference images precisely."
       }
     },
     "gpt": {

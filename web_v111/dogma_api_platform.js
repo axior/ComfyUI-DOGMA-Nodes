@@ -1,18 +1,18 @@
 import { app } from '../../scripts/app.js';
 import { api } from '../../scripts/api.js';
-import { PlatformUI } from './dogma_api_ui.js?v=1.0.63';
-import { ALL_FAMILIES,copy,migrateState,activeReferences,inputSpec,viewParameters,parameterSpecs,modelValues,modelType,modelParameters,parameterKey,happywanMediaInputs,mediaKind } from './dogma_api_core.js?v=1.0.63';
+import { PlatformUI } from './dogma_api_ui.js?v=1.0.64';
+import { ALL_FAMILIES,copy,migrateState,activeReferences,inputSpec,viewParameters,parameterSpecs,modelValues,modelType,modelParameters,parameterKey,happywanMediaInputs,mediaKind } from './dogma_api_core.js?v=1.0.64';
 const ROOT=new URL('.',import.meta.url);
-const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('dogma_api_platform.css?v=1.0.63',ROOT);document.head.append(css);
+const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('dogma_api_platform.css?v=1.0.64',ROOT);document.head.append(css);
 let opened=null,queueLock=false;
-const cachedSchemas=fetch(new URL('dogma_api_schemas.json?v=1.0.63',ROOT)).then(r=>r.json()).catch(()=>({}));
+const cachedSchemas=fetch(new URL('dogma_api_schemas.json?v=1.0.64',ROOT)).then(r=>r.json()).catch(()=>({}));
 
 class ComfyBridge {
  constructor(node){this.node=node;this.preview=false;this.pricingNodes=new Map();}
  get widget(){return this.node.widgets.find(w=>w.name==='config');}
  load(){const s=JSON.parse(this.widget.value||'{}');if(!s.models)throw new Error('Apri DOGMA_API_PLATFORM_V5.json.');return migrateState(s);}
  async initialize(state){
-  const [defaults,catalog,cached]=await Promise.all([(await fetch(new URL('dogma_api_defaults.json?v=1.0.63',ROOT))).json(),this.request('/catalog'),cachedSchemas]);
+  const [defaults,catalog,cached]=await Promise.all([(await fetch(new URL('dogma_api_defaults.json?v=1.0.64',ROOT))).json(),this.request('/catalog'),cachedSchemas]);
   for(const [key,value] of Object.entries(defaults.models))state.models[key] ||= copy(value);
   this.catalog=catalog;this.defs=cached;
   const live=await Promise.allSettled(Object.keys(cached).map(async type=>{const r=await api.fetchApi('/object_info/'+encodeURIComponent(type));if(!r.ok)throw new Error(type);const d=await r.json();return [type,d[type]];}));
@@ -57,7 +57,7 @@ class ComfyBridge {
   const values=modelParameters(state,f);n.widgets=Object.entries(values).map(([name,value])=>({name,value}));
   n.inputs=[];
   if(f.key==='happywan'){const wrap=r=>({ref:r,link:1});n.inputs=Object.keys(happywanMediaInputs(state,images.map(wrap),videos.map(wrap),refs.filter(r=>r.kind==='audio').map(wrap))).map(name=>({name,link:1}));}
-  else if(f.key==='nano'&&images.length)n.inputs.push({name:'images',link:1});
+  else if(f.key==='nano'){if(type==='GeminiNanoBanana3')images.forEach((r,i)=>n.inputs.push({name:`images.image_${i+1}`,link:1}));else if(images.length)n.inputs.push({name:'images',link:1});}
   else if(f.key==='seedance'&&frames){for(const r of images)n.inputs.push({name:r.role==='last'?'last_frame':'first_frame',link:1});}
   else if(f.key==='seedance'){images.forEach((r,i)=>n.inputs.push({name:`model.reference_images.image_${i+1}`,link:1}));videos.forEach((r,i)=>n.inputs.push({name:`model.reference_videos.video_${i+1}`,link:1}));}
   else images.forEach((r,i)=>n.inputs.push({name:`${f.key==='flux'?'':'model.'}images.image_${i+1}`,link:1}));
