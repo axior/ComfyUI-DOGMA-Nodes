@@ -1,4 +1,4 @@
-import {ALL_FAMILIES,copy,families,orderedFamilies,plannedJobs,compileBatch,validateState,titleParts,todayCode,filterResults,migrateState,activeReferences,visibleReferences,choicesFor,sortedChoices,safeName,orderResults,savedFilename,preparedMask,mediaKind} from './dogma_api_core.js?v=1.0.62';
+import {ALL_FAMILIES,copy,families,orderedFamilies,plannedJobs,compileBatch,validateState,titleParts,todayCode,filterResults,migrateState,activeReferences,visibleReferences,choicesFor,sortedChoices,safeName,orderResults,savedFilename,preparedMask,mediaKind,videoEngine,modelParameters,parameterKey} from './dogma_api_core.js?v=1.0.63';
 import {icon} from './dogma_api_icons.js?v=1.0.57';
 import {hoverCompare,openViewer} from './dogma_api_viewer.js?v=1.0.60';
 import {modelReorder} from './dogma_api_model_order.js?v=1.0.61';
@@ -90,7 +90,7 @@ export class PlatformUI {
   const models=el('section','','dap-section dap-models');models.append(el('div','MODELS','dap-label'));for(const f of orderedFamilies(s))models.append(this.model(f));
   if(models.querySelectorAll('.dap-model').length>1)modelReorder(models,order=>{s.modelOrder=[...order,...(s.modelOrder||[]).filter(key=>!order.includes(key))];this.save();});
   if(s.mode==='video'){const choice=el('section','','dap-video-choice');choice.append(el('div','WORKFLOW VIDEO','dap-label'));for(const [key,label] of [['reference','Ref → Video'],['frames','First / Last frame']]){const b=btn(label,()=>{s.models.seedance.engine=key;this.save();this.renderControls();this.refreshPrices();},key===s.models.seedance.engine?'active':'');choice.append(b);}c.append(choice);}
-  if(s.mode==='video'){const fix=el('label','','dap-video-repair');fix.append(this.toggle('Correggi scatti',s.videoRepair,v=>{s.videoRepair=v;this.save();},'span'),el('span','Correggi scatti'));fix.append(el('small','Salva anche una seconda copia · durata e fps originali'));c.append(fix);}
+  if(s.mode==='video'){const fix=el('label','','dap-video-repair');fix.append(this.toggle('Correggi scatti',s.videoRepair,v=>{s.videoRepair=v;this.save();},'span'),el('span','Correggi scatti'));fix.append(el('small','Seedance · salva anche una seconda copia · durata e fps originali'));c.append(fix);}
   c.append(refs,prompt,workLabel,workSection,models);
  }
  filenamePreview(){return [...titleParts(this.state),'MODEL',this.state.mode==='video'?'00001.mp4':'00001.png'].filter(Boolean).join('_');}
@@ -99,24 +99,24 @@ export class PlatformUI {
   const visible=visibleReferences(this.state);
   visible.forEach((r,i)=>{
    const tile=el('article','','dap-ref');tile.classList.toggle('disabled',!r.enabled);tile.dataset.ref=String(i);
-   const media=el(r.kind==='video'?'video':'img');media.src=r.processedPreview?this.bridge.view(r.processedPreview):r.preview||this.bridge.view(r.file);media.draggable=false;if(r.kind==='video'){media.muted=true;media.preload='metadata';media.onpointerenter=()=>media.play().catch(()=>{});media.onpointerleave=()=>media.pause();}else media.alt=`Image ${i+1}`;
-   media.onclick=()=>r.kind==='video'?this.referenceVideo(r):referenceEditor(this,r);
+   const media=el(r.kind==='audio'?'audio':r.kind==='video'?'video':'img');media.src=r.processedPreview?this.bridge.view(r.processedPreview):r.preview||this.bridge.view(r.file);media.draggable=false;if(r.kind==='video'){media.muted=true;media.preload='metadata';media.onpointerenter=()=>media.play().catch(()=>{});media.onpointerleave=()=>media.pause();}else if(r.kind==='audio'){media.controls=true;media.preload='metadata';tile.classList.add('dap-ref-audio');}else media.alt=`Image ${i+1}`;
+   if(r.kind!=='audio')media.onclick=()=>r.kind==='video'?this.referenceVideo(r):referenceEditor(this,r);
    media.onerror=()=>tile.classList.add('missing');
    const tools=el('div','','dap-ref-tools');tools.append(this.toggle(`Attiva reference ${i+1}`,r.enabled,v=>{r.enabled=v;this.save();this.renderRefs();this.refreshPrices();}));
    if(r.kind==='image')tools.append(ib('edit',`Modifica reference ${i+1}`,()=>referenceEditor(this,r)));
-   else tools.append(ib('play',`Apri video reference ${i+1}`,()=>this.referenceVideo(r)));
+   else if(r.kind==='video')tools.append(ib('play',`Apri video reference ${i+1}`,()=>this.referenceVideo(r)));
    if(i>0)tools.append(ib('arrow',`Sposta prima reference ${i+1}`,()=>{const a=this.state.references.indexOf(visible[i-1]),b=this.state.references.indexOf(r);[this.state.references[a],this.state.references[b]]=[r,visible[i-1]];this.save();this.renderRefs();}));
    tools.append(ib('close',`Rimuovi reference ${i+1}`,()=>{this.state.references.splice(this.state.references.indexOf(r),1);this.save();this.renderRefs();this.refreshPrices();}));
-   tile.append(media,el('span',`${String(i+1).padStart(2,'0')} / ${r.kind==='video'?'VIDEO':'IMAGE'}`,'dap-ref-order'),tools);
+   tile.append(media,el('span',`${String(i+1).padStart(2,'0')} / ${r.kind.toUpperCase()}`,'dap-ref-order'),tools);
    if(r.process?.enabled)tile.append(el('span','EDIT','dap-ref-edited'));
    if(this.state.mode==='video'&&this.state.models.seedance.engine==='frames'&&r.kind==='image'){
     const select=el('select','','dap-ref-role');select.setAttribute('aria-label',`Ruolo reference ${i+1}`);for(const [key,text] of [['first','First frame'],['last','Last frame']]){const o=el('option',text);o.value=key;select.append(o);}select.value=r.role||'reference';select.onchange=()=>{r.role=select.value;this.save();};tile.append(select);
    }
    this.refs.append(tile);
   });
-  const frames=this.state.mode==='video'&&this.state.models.seedance.engine==='frames',mixed=this.state.mode==='video'&&!frames;const add=ib('plus',mixed?'Aggiungi immagini o video':'Aggiungi immagine',()=>this.pickReferences(),'dap-add');const hoverIcon=icon(mixed?'media':'image');hoverIcon.classList.add('dap-add-hover');add.append(hoverIcon);if(!frames||visible.length<2)this.refs.append(add);
+  const frames=this.state.mode==='video'&&this.state.models.seedance.engine==='frames',mixed=this.state.mode==='video'&&!frames;const add=ib('plus',mixed?'Aggiungi immagini, video o audio':'Aggiungi immagine',()=>this.pickReferences(),'dap-add');const hoverIcon=icon(mixed?'media':'image');hoverIcon.classList.add('dap-add-hover');add.append(hoverIcon);if(!frames||visible.length<2)this.refs.append(add);
  }
- pickReferences(replace=null){const i=el('input');i.type='file';i.accept=this.state.mode==='video'&&this.state.models.seedance.engine!=='frames'?'image/*,video/*':'image/*';i.multiple=!replace;i.hidden=true;this.root.append(i);i.onchange=()=>{this.addReferences([...i.files],replace);i.remove();};i.addEventListener('cancel',()=>i.remove(),{once:true});i.click();}
+ pickReferences(replace=null){const i=el('input');i.type='file';i.accept=this.state.mode==='video'&&this.state.models.seedance.engine!=='frames'?'image/*,video/*,audio/*':'image/*';i.multiple=!replace;i.hidden=true;this.root.append(i);i.onchange=()=>{this.addReferences([...i.files],replace);i.remove();};i.addEventListener('cancel',()=>i.remove(),{once:true});i.click();}
  dropReferences(e){
   const files=[...(e.dataTransfer?.files||[])];if(!files.length)return;
   e.preventDefault();e.stopPropagation();
@@ -128,8 +128,8 @@ export class PlatformUI {
   try{
    const mode=this.state.mode,engine=this.state.models.seedance?.engine,frames=mode==='video'&&engine==='frames';
    const kinds=files.map(mediaKind);
-   if(kinds.some(k=>!k))throw new Error('Scegli immagini o video.');
-   if(kinds.includes('video')&&(mode==='image'||frames))throw new Error('In questa modalità puoi caricare solo immagini.');
+   if(kinds.some(k=>!k))throw new Error('Scegli immagini, video o audio.');
+   if(kinds.some(k=>k!=='image')&&(mode==='image'||frames))throw new Error('In questa modalità puoi caricare solo immagini.');
    if(replace&&!this.state.references.includes(replace))throw new Error('La reference da sostituire non è più presente.');
    if(frames&&visibleReferences(this.state).length+files.length-(replace?1:0)>2)throw new Error('First / Last frame accetta due immagini.');
    this.note(replace?'Sostituzione reference…':'Caricamento reference…');
@@ -155,12 +155,13 @@ export class PlatformUI {
   const m=this.state.models[f.key],wrap=el('div','','dap-model'),row=el('div','','dap-model-head');wrap.dataset.modelKey=f.key;wrap.setAttribute('role','group');wrap.setAttribute('aria-label',f.name);
   const toggle=this.toggle(`Attiva ${f.name}`,m.enabled,v=>{m.enabled=v;wrap.classList.toggle('enabled',v);this.save();this.updateHeader();});wrap.classList.toggle('enabled',m.enabled);
   const details=el('details');details.open=!!m.expanded;details.ontoggle=()=>{m.expanded=details.open;this.save();};
-  const summary=el('summary');this.priceLabels ||= new Map();const price=el('small','— CREDITS / '+(f.key==='seedance'?'RUN':'IMAGE'));this.priceLabels.set(f.key,price);summary.append(el('span',f.name),price,icon('chevron'));details.append(summary);
+  const summary=el('summary');this.priceLabels ||= new Map();const price=el('small','— CREDITS / '+(this.state.mode==='video'?'RUN':'IMAGE'));this.priceLabels.set(f.key,price);summary.append(el('span',f.name),price,icon('chevron'));details.append(summary);
   const body=el('div','','dap-model-body');
   this.field(body,'QUANTITY',m.quantity,v=>{m.quantity=Number(v);this.save();this.updateHeader();},{type:'number',min:1,max:64});
   body.append(el('div','Richieste in parallelo · Seed diversi','dap-field-hint'));
 
-  const values=m.engine==='frames'?m.frames:m.parameters;
+  if(f.key==='happywan'&&videoEngine(this.state)!=='frames')this.field(body,'TASK',m.task||'reference',v=>{m.task=v;this.save();this.renderControls();this.refreshPrices();},{choices:['reference','edit','extend']});
+  const values=modelParameters(this.state,f);
   const nativeSpecs=this.bridge.parameterSpecs?.(this.state,f);const entries=nativeSpecs&&Object.keys(nativeSpecs).length?Object.keys(nativeSpecs).map(key=>[key,values[key]??nativeSpecs[key][1]?.default??choicesFor(nativeSpecs[key])?.[0]??'']):Object.entries(values);
   for(const [key,value] of entries){
    if(['prompt','model.prompt','system_prompt','seed','model.seed','n'].includes(key)||key.startsWith('control_after_generate')||key.endsWith('asset_id'))continue;
@@ -174,6 +175,7 @@ export class PlatformUI {
    this.field(body,displayName(key),value,v=>{values[key]=typeof value==='boolean'?v:typeof value==='number'?Number(v):v;if(key==='model'){this.bridge.changeModel?.(this.state,f);this.renderControls();}this.save();this.refreshPrices();this.recheckValidation();},opts);
   }
   if(values.system_prompt!==undefined){const advanced=el('details','','dap-advanced');advanced.append(el('summary','SYSTEM PROMPT'));const text=el('textarea');text.value=values.system_prompt;text.setAttribute('aria-label',f.name+' system prompt');text.oninput=()=>{values.system_prompt=text.value;this.save();};advanced.append(text);body.append(advanced);}
+  if(f.key==='happywan')body.append(el('div',videoEngine(this.state)==='frames'?'Usa un First frame, un Last frame o entrambi.':m.task==='edit'?'Il primo video è quello da modificare (@Video1). Gli altri sono reference. La durata segue il video sorgente.':m.task==='extend'?'Usa un solo video. L’output contiene soltanto la nuova parte; descrivi nel prompt se continuare prima o dopo.':'Senza reference genera dal testo. Reference: @Image1, @Video1, @Audio1, numerate separatamente per tipo.','dap-field-hint'));
   if(f.key==='seedance')body.append(el('div',m.engine==='frames'?'Usa un First frame, un Last frame o entrambi. Sono accettate soltanto immagini.':'Usa immagini o video come reference. In Edit la durata segue il video sorgente.','dap-field-hint'));
   details.append(body);row.append(toggle,details);wrap.append(row);return wrap;
  }

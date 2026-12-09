@@ -1,18 +1,18 @@
 import { app } from '../../scripts/app.js';
 import { api } from '../../scripts/api.js';
-import { PlatformUI } from './dogma_api_ui.js?v=1.0.62';
-import { ALL_FAMILIES,copy,migrateState,activeReferences,inputSpec,viewParameters,parameterSpecs,modelValues } from './dogma_api_core.js?v=1.0.62';
+import { PlatformUI } from './dogma_api_ui.js?v=1.0.63';
+import { ALL_FAMILIES,copy,migrateState,activeReferences,inputSpec,viewParameters,parameterSpecs,modelValues,modelType,modelParameters,parameterKey,happywanMediaInputs,mediaKind } from './dogma_api_core.js?v=1.0.63';
 const ROOT=new URL('.',import.meta.url);
-const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('dogma_api_platform.css?v=1.0.62',ROOT);document.head.append(css);
+const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('dogma_api_platform.css?v=1.0.63',ROOT);document.head.append(css);
 let opened=null,queueLock=false;
-const cachedSchemas=fetch(new URL('dogma_api_schemas.json?v=1.0.57',ROOT)).then(r=>r.json()).catch(()=>({}));
+const cachedSchemas=fetch(new URL('dogma_api_schemas.json?v=1.0.63',ROOT)).then(r=>r.json()).catch(()=>({}));
 
 class ComfyBridge {
  constructor(node){this.node=node;this.preview=false;this.pricingNodes=new Map();}
  get widget(){return this.node.widgets.find(w=>w.name==='config');}
  load(){const s=JSON.parse(this.widget.value||'{}');if(!s.models)throw new Error('Apri DOGMA_API_PLATFORM_V5.json.');return migrateState(s);}
  async initialize(state){
-  const [defaults,catalog,cached]=await Promise.all([(await fetch(new URL('dogma_api_defaults.json?v=1.0.57',ROOT))).json(),this.request('/catalog'),cachedSchemas]);
+  const [defaults,catalog,cached]=await Promise.all([(await fetch(new URL('dogma_api_defaults.json?v=1.0.63',ROOT))).json(),this.request('/catalog'),cachedSchemas]);
   for(const [key,value] of Object.entries(defaults.models))state.models[key] ||= copy(value);
   this.catalog=catalog;this.defs=cached;
   const live=await Promise.allSettled(Object.keys(cached).map(async type=>{const r=await api.fetchApi('/object_info/'+encodeURIComponent(type));if(!r.ok)throw new Error(type);const d=await r.json();return [type,d[type]];}));
@@ -34,7 +34,7 @@ class ComfyBridge {
  logo(){return new URL('dogma_api_logo.png',ROOT).href;}
  view(file){if(file?.workspace&&file?.relative)return api.apiURL('/dogma/api/v2/workspace-media?'+new URLSearchParams({workspace:file.workspace,relative:file.relative}));if(file?.url)return file.url;return api.apiURL('/view?'+new URLSearchParams(viewParameters(file)));}
  async request(path,body){const headers={};if(this.catalog?.access?.token)headers['X-Dogma-Access']=this.catalog.access.token;if(body!==undefined)headers['Content-Type']='application/json';const response=await api.fetchApi('/dogma/api/v2'+path,{method:body===undefined?'GET':'POST',headers,...(body!==undefined?{body:JSON.stringify(body)}:{})});if(!response.ok)throw new Error((await response.text()).slice(0,800));return response.json();}
- async upload(file){const body=new FormData();body.append('image',file,file.name);body.append('type','input');body.append('subfolder','DOGMA_API');body.append('overwrite','false');const r=await api.fetchApi('/upload/image',{method:'POST',body});if(!r.ok)throw new Error('Caricamento non riuscito.');const d=await r.json();return {file:[d.subfolder,d.name].filter(Boolean).join('/'),kind:file.type.startsWith('video/')?'video':'image'};}
+ async upload(file){const body=new FormData();body.append('image',file,file.name);body.append('type','input');body.append('subfolder','DOGMA_API');body.append('overwrite','false');const r=await api.fetchApi('/upload/image',{method:'POST',body});if(!r.ok)throw new Error('Caricamento non riuscito.');const d=await r.json();return {file:[d.subfolder,d.name].filter(Boolean).join('/'),kind:mediaKind(file)};}
  async workspace(path){return this.request('/workspace',{path});}
  async chooseFolder(){return {browse:true};}
  async mkdir(path,name){return this.request('/mkdir',{path,name});}
@@ -46,17 +46,18 @@ class ComfyBridge {
   if(!this.billing||!this.formatCredits)return {text:'CREDITS —',title:'Saldo non disponibile. Apri l’account Comfy.'};
   try{await this.billing.fetchBalance();const raw=this.billing.balance,b=raw&&'value' in raw?raw.value:raw;const amount=b?.effectiveBalanceMicros??b?.amountMicros;if(!Number.isFinite(amount))return {text:'ACCEDI A COMFY',title:'Accedi all’account da Comfy per vedere i crediti.'};return {text:this.formatCredits({cents:amount,locale:'it-IT',numberOptions:{minimumFractionDigits:0,maximumFractionDigits:2}})+' CREDITS LEFT',title:'Saldo dello stesso account e workspace di Comfy'};}catch{return {text:'CREDITS —',title:'Saldo temporaneamente non disponibile. Clicca per aggiornare.'};}
  }
- inputSpec(state,f,key){const m=state.models[f.key],frames=m.engine==='frames';return inputSpec(this.defs?.[frames?'ByteDance2FirstLastFrameNode':f.type],frames?m.frames:m.parameters,key);}
- parameterSpecs(state,f){const m=state.models[f.key],frames=m.engine==='frames';return parameterSpecs(this.defs?.[frames?'ByteDance2FirstLastFrameNode':f.type],frames?m.frames:m.parameters);}
- changeModel(state,f){const m=state.models[f.key],frames=m.engine==='frames',key=frames?'frames':'parameters';m[key]=modelValues(this.defs?.[frames?'ByteDance2FirstLastFrameNode':f.type],m[key]);}
+ inputSpec(state,f,key){return inputSpec(this.defs?.[modelType(state,f)],modelParameters(state,f),key);}
+ parameterSpecs(state,f){return parameterSpecs(this.defs?.[modelType(state,f)],modelParameters(state,f));}
+ changeModel(state,f){const m=state.models[f.key],key=parameterKey(state,f);m[key]=modelValues(this.defs?.[modelType(state,f)],m[key]);}
  price(state,f){
   if(!this.nativePricing||!this.defs)return '';
-  const m=state.models[f.key],frames=f.key==='seedance'&&m.engine==='frames',type=frames?'ByteDance2FirstLastFrameNode':f.type,def=this.defs[type];if(!def)return '';
+  const m=state.models[f.key],frames=f.key==='seedance'&&m.engine==='frames',type=modelType(state,f),def=this.defs[type];if(!def)return '';
   let n=this.pricingNodes.get(type);if(!n){n={constructor:{nodeData:def},inputs:[],widgets:[],isInputConnected:i=>!!n.inputs[i]?.link};this.pricingNodes.set(type,n);}
   const refs=activeReferences(state),images=refs.filter(r=>r.kind==='image'),videos=refs.filter(r=>r.kind==='video');
-  const values=frames?m.frames:m.parameters;n.widgets=Object.entries(values).map(([name,value])=>({name,value}));
+  const values=modelParameters(state,f);n.widgets=Object.entries(values).map(([name,value])=>({name,value}));
   n.inputs=[];
-  if(f.key==='nano'&&images.length)n.inputs.push({name:'images',link:1});
+  if(f.key==='happywan'){const wrap=r=>({ref:r,link:1});n.inputs=Object.keys(happywanMediaInputs(state,images.map(wrap),videos.map(wrap),refs.filter(r=>r.kind==='audio').map(wrap))).map(name=>({name,link:1}));}
+  else if(f.key==='nano'&&images.length)n.inputs.push({name:'images',link:1});
   else if(f.key==='seedance'&&frames){for(const r of images)n.inputs.push({name:r.role==='last'?'last_frame':'first_frame',link:1});}
   else if(f.key==='seedance'){images.forEach((r,i)=>n.inputs.push({name:`model.reference_images.image_${i+1}`,link:1}));videos.forEach((r,i)=>n.inputs.push({name:`model.reference_videos.video_${i+1}`,link:1}));}
   else images.forEach((r,i)=>n.inputs.push({name:`${f.key==='flux'?'':'model.'}images.image_${i+1}`,link:1}));

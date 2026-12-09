@@ -203,3 +203,5 @@
 
 /* Explain validation in the affected field without adding permanent controls. */
 .dap-field:has([aria-invalid="true"]){outline:1px solid var(--orange);outline-offset:-1px}
+
+.dap-ref-audio{display:flex;align-items:center;justify-content:center;min-height:140px}.dap-ref-audio audio{width:90%;height:40px;margin:48px 0;object-fit:initial}

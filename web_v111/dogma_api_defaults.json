@@ -99,6 +99,45 @@
         "first_frame_asset_id": "",
         "last_frame_asset_id": ""
       }
+    },
+    "happywan": {
+      "enabled": false,
+      "expanded": false,
+      "quantity": 1,
+      "task": "reference",
+      "parameters": {
+        "model": "happywan",
+        "model.resolution": "720P",
+        "model.ratio": "adaptive",
+        "model.duration": "5",
+        "model.audio": true,
+        "model.seed": 42,
+        "model.watermark": false
+      },
+      "frames": {
+        "model": "happywan",
+        "model.resolution": "720P",
+        "model.ratio": "adaptive",
+        "model.duration": "5",
+        "model.audio": true,
+        "model.seed": 42,
+        "model.watermark": false
+      },
+      "edit": {
+        "model": "happywan",
+        "model.resolution": "720P",
+        "model.audio": true,
+        "model.seed": 42,
+        "model.watermark": false
+      },
+      "extend": {
+        "model": "happywan",
+        "model.resolution": "720P",
+        "model.duration": "5",
+        "model.audio": true,
+        "model.seed": 42,
+        "model.watermark": false
+      }
     }
   },
   "references": [],
