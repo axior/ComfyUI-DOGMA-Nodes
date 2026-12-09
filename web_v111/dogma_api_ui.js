@@ -1,6 +1,8 @@
-import {ALL_FAMILIES,copy,families,orderedFamilies,plannedJobs,compileBatch,validateState,titleParts,todayCode,filterResults,migrateState,activeReferences,visibleReferences,choicesFor,sortedChoices,safeName,orderResults,savedFilename,preparedMask,mediaKind,videoEngine,modelParameters,parameterKey,NANO_MODELS,selectNanoModel} from './dogma_api_core.js?v=1.0.64';
+import {restoreVideoReference,videoSource,hoverVideoCompare} from './dogma_api_video_compare.js?v=1.0.65';
+import {reconcileJob} from './dogma_api_execution.js?v=1.0.65';
+import {ALL_FAMILIES,copy,families,orderedFamilies,plannedJobs,compileBatch,validateState,titleParts,todayCode,filterResults,migrateState,activeReferences,visibleReferences,choicesFor,sortedChoices,safeName,orderResults,savedFilename,preparedMask,mediaKind,videoEngine,modelParameters,parameterKey,NANO_MODELS,selectNanoModel} from './dogma_api_core.js?v=1.0.65';
 import {icon} from './dogma_api_icons.js?v=1.0.57';
-import {hoverCompare,openViewer} from './dogma_api_viewer.js?v=1.0.60';
+import {hoverCompare,openViewer} from './dogma_api_viewer.js?v=1.0.65';
 import {modelReorder} from './dogma_api_model_order.js?v=1.0.61';
 import {referenceEditor} from './dogma_api_reference_editor.js?v=1.0.57';
 
@@ -11,7 +13,7 @@ const terminal=new Set(['completed','failed','cancelled','missing']);
 const enumValues={aspect_ratio:['auto','1:1','2:3','3:2','3:4','4:3','4:5','5:4','9:16','16:9','21:9'],resolution:['1K','2K','4K'],'model.background':['auto','opaque','transparent'],'model.quality':['low','medium','high'],'model.size':['auto','1024x1024','1536x1024','1024x1536','2048x2048','2048x1152','1152x2048','3840x2160','2160x3840','Custom'],'model.size_preset':['Custom'],'model.resolution':['480p','720p','1080p','4k'],'model.ratio':['adaptive','16:9','4:3','1:1','3:4','9:16','21:9'],'model.task_type':['reference','edit','extend','auto'],'model.output_format':['mp4'],response_modalities:['IMAGE','IMAGE+TEXT']};
 const displayName=k=>({'model.task_type':'TASK','model.generate_audio':'AUDIO','model.duration':'DURATION / SEC','model.auto_downscale':'AUTO DOWNSCALE','model.auto_upscale':'AUTO UPSCALE'})[k]||k.replace(/^(?:model|resolution)\./,'').replaceAll('_',' ').toUpperCase();
 export class PlatformUI {
- constructor(bridge){this.bridge=bridge;this.state=bridge.load();this.library=[];this.selection=[];this.cards=new Map();this.urls=new Set();this.closed=false;this.busy=false;}
+ constructor(bridge){this.bridge=bridge;this.state=bridge.load();this.library=[];this.selection=[];this.cards=new Map();this.mediaDisposers=[];this.videoSources=new Map();this.urls=new Set();this.closed=false;this.busy=false;}
  save(){if(!this.closed)this.bridge.save(this.state);}
  async open(){
   this.ready=false;
@@ -29,7 +31,7 @@ export class PlatformUI {
   this.timer=setInterval(()=>{this.updateCards();this.refreshPrices();if(this.state.results.some(r=>!terminal.has(r.status)))this.recover();},500);
   this.creditTimer=setInterval(()=>this.refreshCredits(),30000);
  }
- close(){if(this.closed)return;this.save();this.closed=true;clearInterval(this.timer);clearInterval(this.creditTimer);this.unsubscribe?.();for(const modal of [...(this.modals||[])].reverse())modal.close();this.root.close();this.root.remove();for(const u of this.urls)URL.revokeObjectURL(u);this.bridge.close?.();}
+ close(){if(this.closed)return;this.save();this.closed=true;clearInterval(this.timer);clearInterval(this.creditTimer);this.unsubscribe?.();this.mediaDisposers.splice(0).forEach(dispose=>dispose());for(const modal of [...(this.modals||[])].reverse())modal.close();this.root.close();this.root.remove();for(const u of this.urls)URL.revokeObjectURL(u);this.bridge.close?.();}
  note(text,bad=false){if(!this.notice)return;this.notice.textContent=text;this.notice.classList.toggle('is-error',bad);}
  build(){
   const header=el('header','','dap-header'),brand=el('div','','dap-brand'),logo=el('img');logo.src=this.bridge.logo();logo.alt='DOGMA';brand.append(logo,el('span','API Platform'));
@@ -57,7 +59,7 @@ export class PlatformUI {
   this.note(this.bridge.preview?'ANTEPRIMA · Immagini dal tuo design · Nessuna richiesta API':'Reference, parametri e cartella pronti.');
  }
  applyDensity(){if(!this.gallery)return;const columns=1+3*Number(this.state.density)/100,width=(this.galleryViewport.clientWidth||1400)/columns;this.gallery.style.setProperty('--card-min',Math.max(170,width-18)+'px');this.slider.title=`Dimensione galleria / ${Math.round(width)} px`;}
- updateHeader(){const s=this.state;this.context.textContent=[s.workspace||this.bridge.catalog?.access?.output_root||'Comfy output / DOGMA / API',safeName(s.project),safeName(s.scene)].filter(Boolean).join(' / ');this.context.title=this.context.textContent;this.imageTab.classList.toggle('active',s.mode==='image');this.videoTab.classList.toggle('active',s.mode==='video');this.editRow.hidden=s.mode==='video';let n=0;try{n=plannedJobs(s).length;}catch{}this.runLabel.textContent=this.busy?'Invio…':'Run';this.runCount.disabled=this.busy;this.runButton.disabled=this.busy||!n||!this.ready;this.updateProgress();this.runButton.title=`Run ×${s.runCount||1} · ${n} generazioni totali, con seed diversi`;this.runButton.setAttribute('aria-label',this.runButton.title);}
+ updateHeader(){const s=this.state;this.context.textContent=[s.workspace||this.bridge.catalog?.access?.output_root||'Comfy output / DOGMA / API',safeName(s.project),safeName(s.scene)].filter(Boolean).join(' / ');this.context.title=this.context.textContent;this.imageTab.classList.toggle('active',s.mode==='image');this.videoTab.classList.toggle('active',s.mode==='video');this.editRow.hidden=s.mode==='video';let n=0;try{n=plannedJobs(s).length;}catch{}this.runLabel.textContent=this.busy?'Invio…':'Run';this.runCount.disabled=this.busy;this.runButton.disabled=this.busy||!n||!this.ready||this.state.results.some(j=>j.status==='stopping');this.updateProgress();this.runButton.title=`Run ×${s.runCount||1} · ${n} generazioni totali, con seed diversi`;this.runButton.setAttribute('aria-label',this.runButton.title);}
  switchMode(mode){this.state.mode=mode;this.save();this.renderControls();this.updateHeader();this.refreshPrices();}
  toggle(label,checked,onchange,tag='label'){const control=el(tag,'','dap-toggle'),input=el('input'),track=el('span','','dap-toggle-track');input.type='checkbox';input.checked=!!checked;input.setAttribute('role','switch');input.setAttribute('aria-label',label);input.onchange=()=>onchange(input.checked);control.title=label;track.setAttribute('aria-hidden','true');track.append(el('span','','dap-toggle-knob'));control.append(input,track);return control;}
  field(parent,name,value,onchange,opts={}){
@@ -183,7 +185,7 @@ export class PlatformUI {
  }
  async refreshCredits(){if(this.creditBusy||this.closed)return;this.creditBusy=true;try{const result=await this.bridge.credits();if(!this.closed){this.credit.textContent=result.text;this.credit.title=result.title;}}catch{}finally{this.creditBusy=false;}}
  refreshPrices(){if(this.closed)return;for(const f of families(this.state)){const text=this.bridge.price?.(this.state,f);const node=this.priceLabels?.get(f.key);if(node&&text){node.textContent=text;node.title='Stima calcolata dalle stesse regole di Comfy per questi parametri';}}}
- allResults(){const map=new Map;for(const r of [...this.library,...this.state.results])map.set(r.id,r);return orderResults([...map.values()]);}
+ allResults(){const map=new Map;for(const r of [...this.library,...this.state.results]){if(!videoSource(r)&&this.videoSources.has(r.id))Object.assign(r,this.videoSources.get(r.id));map.set(r.id,r);}return orderResults([...map.values()]);}
  renderFilters(){
   if(!this.filters)return;const s=this.state,all=this.allResults();this.filters.replaceChildren();
   const model=el('details','','dap-filter-models');const summary=el('summary');summary.append(icon('filter'),el('span',s.filters.models.length?s.filters.models.map(k=>ALL_FAMILIES.find(f=>f.key===k)?.name||k).join(', '):'Tutti i modelli'),icon('chevron'));const menu=el('div','','dap-filter-menu');
@@ -197,7 +199,7 @@ export class PlatformUI {
   const errors=el('label','','dap-error-filter');errors.append(this.toggle('Mostra o nascondi generazioni fallite',!s.filters.hideErrors,checked=>{s.filters.hideErrors=!checked;this.save();this.renderGallery();},'span'),el('span','Mostra errori'));this.filters.append(errors,this.compareToggle(),ib('refresh','Aggiorna libreria',()=>this.refreshLibrary()));
  }
  renderGallery(){
-  const scroll=this.galleryViewport?.scrollTop||0,version=this.galleryVersion=(this.galleryVersion||0)+1;this.gallery.replaceChildren();this.cards.clear();const list=filterResults(this.allResults(),this.state.filters);
+  const scroll=this.galleryViewport?.scrollTop||0,version=this.galleryVersion=(this.galleryVersion||0)+1;this.mediaDisposers.splice(0).forEach(dispose=>dispose());this.gallery.replaceChildren();this.cards.clear();const list=filterResults(this.allResults(),this.state.filters);
   if(!list.length){const empty=el('div','','dap-empty');empty.append(el('span','DOGMA / OUTPUT'),el('h2',this.allResults().length?'Nessun risultato con questi filtri.':'Pronto per il prossimo frame.'),el('p',this.allResults().length?'Cambia progetto, scena o modelli per vedere gli altri output.':'Scegli i modelli e la quantità. Run avvia le richieste API in parallelo.'));this.gallery.append(empty);return;}
   const pending=list.flatMap(job=>(job.images?.length?job.images:[null]).map((file,index)=>({job,file,index})));let offset=0;
   const append=()=>{if(this.closed||version!==this.galleryVersion)return;const fragment=document.createDocumentFragment();for(const item of pending.slice(offset,offset+40))fragment.append(this.card(item.job,item.file,item.index));this.gallery.append(fragment);offset+=40;this.updateCards();this.updateSelection();if(offset<pending.length)requestAnimationFrame(append);};append();this.galleryViewport.scrollTop=scroll;this.applyDensity();
@@ -209,6 +211,8 @@ export class PlatformUI {
    if(job.kind==='video'){
     const video=el('video');video.src=this.bridge.view(file);video.muted=true;video.preload='metadata';video.loop=true;video.playsInline=true;media.append(video);
     const duration=el('span','','dap-video-duration');video.onloadedmetadata=()=>{duration.textContent=Number.isFinite(video.duration)?`${Math.floor(video.duration/60)}:${String(Math.floor(video.duration%60)).padStart(2,'0')}`:'';};media.append(icon('playCircle'),duration);
+    const original=videoSource(job),comparison=original?hoverVideoCompare(media,video,this.bridge.view(original),()=>this.state.compareEnabled!==false,this.root):null;
+    this.mediaDisposers.push(()=>{comparison?.dispose();video.pause();video.removeAttribute('src');video.load();});
     media.onpointerenter=()=>{video.play().then(()=>media.classList.add('playing')).catch(()=>{});};media.onpointerleave=()=>{video.pause();media.classList.remove('playing');};
    }else{const base=job.imageEdit&&job.baseReference?(job.baseReference.comparePreview||this.bridge.view(job.baseReference.processedPreview||job.baseReference.file)):null;const comparison=hoverCompare(media,this.bridge.view(file),base,()=>this.state.compareEnabled!==false);comparison.image.loading='lazy';comparison.image.decoding='async';comparison.image.alt=title;}
    media.onclick=()=>openViewer(this,{job,file,index});media.tabIndex=0;media.setAttribute('role','button');media.setAttribute('aria-label','Apri '+title);media.onkeydown=e=>{if(e.key==='Enter')media.click();};card.append(media);
@@ -224,6 +228,7 @@ export class PlatformUI {
   const footer=el('footer','','dap-card-footer'),caption=el('span',title+(job.index!==undefined?' / '+(job.index+1):'')+(file?' - '+savedFilename(job,index):''),'dap-result-name');caption.title=caption.textContent;
   footer.append(caption);if(!file)footer.append(el('span','','dap-job-state'));footer.append(el('span',[job.project,job.scene].filter(Boolean).join(' / '),'dap-card-tags'),el('span','','dap-elapsed'));card.append(footer);
   if(job.warning)card.append(el('p',job.warning,'dap-card-error'));
+  if(job.mediaNotice)card.append(el('p',job.mediaNotice,'dap-operation-note'));
   card.append(el('span','','dap-error-countdown'));
   if(!this.cards.has(job.id))this.cards.set(job.id,[]);this.cards.get(job.id).push(card);return card;
  }
@@ -231,7 +236,7 @@ export class PlatformUI {
   this.updateProgress();let expired=false;
   for(const job of this.allResults())for(const card of this.cards.get(job.id)||[]){
    const p=this.jobProgress(job),bar=card.querySelector('.dap-card-progress>i');if(bar){bar.style.width=p.percent+'%';bar.parentElement.classList.toggle('indeterminate',!!p.indeterminate);bar.parentElement.title=p.label;}
-   const status=card.querySelector('.dap-job-state');if(status)status.textContent=job.status==='repairing'?(job.repairStage||'Correzione scatti'):({submitting:'Invio',queued:'In attesa',running:'Generazione API',failed:'Errore',cancelled:'Interrotta',missing:'Output assente'})[job.status]||job.status;
+   const status=card.querySelector('.dap-job-state');if(status)status.textContent=job.status==='repairing'?(job.repairStage||'Correzione scatti'):({submitting:'Invio',queued:'In attesa',running:'Elaborazione in Comfy',stopping:'Interruzione in corso',failed:'Errore',cancelled:'Interrotta',missing:'Output assente'})[job.status]||job.status;
    card.classList.toggle('stopped',terminal.has(job.status));card.classList.toggle('failed',['failed','missing'].includes(job.status));
    const elapsed=card.querySelector('.dap-elapsed'),seconds=job.started?Math.max(0,Math.floor(((job.finished||Date.now())-job.started)/1000)):null;elapsed.textContent=job.study?'LAYOUT':seconds!==null?seconds+'s'+(!terminal.has(job.status)&&p.expected?'/~'+Math.round(p.expected)+'s':''):'';
    const error=card.querySelector('.dap-error-content p');if(error)error.textContent=job.error||'';
@@ -257,11 +262,11 @@ export class PlatformUI {
  compareToggle(available=true){
   const label=el('label','','dap-error-filter dap-compare-toggle'),control=this.toggle('Compare',available&&this.state.compareEnabled!==false,v=>this.setCompareEnabled(v),'span');
   const input=control.querySelector('input');input.dataset.compareToggle='';input.disabled=!available;
-  label.title=available?'Attiva o disattiva il confronto al passaggio del mouse':'Nessuna immagine di confronto disponibile';
+  label.title=available?'Attiva o disattiva il confronto al passaggio del mouse':'Nessuna reference di confronto disponibile';
   label.append(control,el('span','Compare'));return label;
  }
  setCompareEnabled(enabled){
-  this.state.compareEnabled=!!enabled;this.save();
+  this.state.compareEnabled=!!enabled;this.save();this.root?.dispatchEvent(new Event('dap-compare-change'));
   for(const input of this.root?.querySelectorAll('[data-compare-toggle]')||[])input.checked=!!enabled&&!input.disabled;
   if(!enabled)for(const host of this.root?.querySelectorAll('.dap-compare-host.comparing')||[])host.classList.remove('comparing');
  }
@@ -298,9 +303,11 @@ export class PlatformUI {
   const known=jobs.map(j=>this.jobProgress(j).remaining);this.totalText.textContent=`${batch.filter(j=>terminal.has(j.status)).length} / ${batch.length} completate · `+(known.every(n=>n!==null)?`~${Math.max(...known)}s rimanenti · stima`:'Calcolo in corso · tempo residuo non ancora disponibile');
  }
  async stop(){
-  this.stopRequested=true;const jobs=this.state.results.filter(j=>!terminal.has(j.status));const ids=[...new Set(jobs.map(j=>j.promptId).filter(Boolean))];this.stopButton.disabled=true;this.note('Interruzione richiesta…');
-  const results=await Promise.allSettled(ids.map(id=>this.bridge.cancel(id)));for(let i=0;i<ids.length;i++)if(results[i].status==='fulfilled')for(const job of jobs.filter(j=>j.promptId===ids[i]))if(!terminal.has(job.status)){job.stoppedProgress=this.jobProgress(job).percent;job.status='cancelled';job.finished=Date.now();}
-  this.save();this.updateCards();this.note(results.some(r=>r.status==='rejected')?'Una richiesta di stop non è riuscita. Riprova.':'Stop inviato a Comfy. Le richieste già completate dal servizio possono essere addebitate.',results.some(r=>r.status==='rejected'));
+  this.stopRequested=true;this.bridge.cancelPreparation?.();const jobs=this.state.results.filter(j=>!terminal.has(j.status));const ids=[...new Set(jobs.map(j=>j.promptId).filter(Boolean))];this.stopButton.disabled=true;this.note('Interruzione richiesta…');
+  for(const job of jobs)if(job.promptId){job.stopRequestedAt=Date.now();job.status='stopping';}this.save();this.updateHeader();
+  const results=await Promise.allSettled(ids.map(id=>this.bridge.cancel(id)));
+  this.note(results.some(r=>r.status==='rejected')?'Stop non confermato da Comfy. Riprova.':'Stop richiesto · attendo la conferma di Comfy.',results.some(r=>r.status==='rejected'));
+  await this.recover(true);this.updateHeader();this.updateCards();
  }
  async refreshLibrary(){if(!this.bridge.library||this.closed)return;try{this.library=await this.bridge.library();if(this.closed)return;for(const r of this.library.filter(r=>r.imported)){const existing=this.state.results.find(j=>j.id===r.id);if(existing)Object.assign(existing,r);}this.renderFilters();this.renderGallery();}catch(e){this.note('Libreria temporaneamente non disponibile.',true);}}
  clearValidation(){
@@ -322,7 +329,7 @@ export class PlatformUI {
   catch(e){this.reportValidation(e,false);}
  }
  async run(){
-  if(this.busy||!this.ready)return;const specFor=(f,k)=>this.bridge.inputSpec?.(this.state,f,k);
+  if(this.busy||!this.ready)return;if(this.state.results.some(j=>j.status==='stopping')){await this.recover(true);if(this.state.results.some(j=>j.status==='stopping')){this.note('Comfy sta ancora interrompendo la richiesta precedente. Nessun nuovo batch inviato.');return;}}const specFor=(f,k)=>this.bridge.inputSpec?.(this.state,f,k);
   try{validateState(this.state,specFor);}catch(e){this.reportValidation(e);return;}
   this.clearValidation();let jobs=[];
   try{
@@ -338,31 +345,40 @@ export class PlatformUI {
    }
    const seed=new Uint32Array(1);crypto.getRandomValues(seed);const compiled=compileBatch(snapshot,jobs,seed[0]%2147483647,(f,k)=>this.bridge.inputSpec?.(snapshot,f,k));
    this.note('Controllo reference e nodi…');await this.bridge.check(snapshot,compiled);if(this.closed||this.stopRequested)return;
+   this.note('Preparazione video compatibili…');const mediaNotices=await this.bridge.prepareVideos?.(compiled)||[];if(this.closed||this.stopRequested)return;
    this.state.results.push(...jobs);this.save();this.renderFilters();this.renderGallery();this.galleryViewport.scrollTop=0;
-   const promptId=await this.bridge.queue(compiled,batch,this.state);for(const job of jobs){job.promptId=promptId;if(job.status==='submitting')job.status='queued';}for(const [name,d] of this.pendingEvents||[])this.event(name,d);this.pendingEvents=[];if(this.stopRequested)await this.stop();this.save();this.updateCards();this.note(`${jobs.length} generazioni indipendenti inviate in un unico batch parallelo.`);
-  }catch(e){for(const j of jobs){if(!terminal.has(j.status)){j.stoppedProgress=this.jobProgress(j).percent;j.status='failed';j.error=e.message;j.finished=Date.now();j.errorVisibleUntil=Date.now()+5000;}}this.save();this.updateCards();this.reportValidation(e);}finally{this.busy=false;this.pendingEvents=[];if(!this.closed)this.updateHeader();}
+   const promptId=await this.bridge.queue(compiled,batch,this.state);for(const job of jobs){job.promptId=promptId;if(job.status==='submitting')job.status='queued';}for(const [name,d] of this.pendingEvents||[])this.event(name,d);this.pendingEvents=[];if(this.stopRequested)await this.stop();this.save();this.updateCards();this.note([...mediaNotices,`${jobs.length} generazioni indipendenti inviate in un unico batch parallelo.`].join(' '));
+  }catch(e){if(this.stopRequested){this.note('Preparazione interrotta. Nessuna nuova generazione inviata.');return;}for(const j of jobs){if(!terminal.has(j.status)){j.stoppedProgress=this.jobProgress(j).percent;j.status='failed';j.error=e.message;j.finished=Date.now();j.errorVisibleUntil=Date.now()+5000;}}this.save();this.updateCards();this.reportValidation(e);}finally{this.busy=false;this.pendingEvents=[];if(!this.closed)this.updateHeader();}
  }
  event(name,d){
   if(name==='dogma_video_repair'){const job=this.state.results.find(j=>j.id===d?.job_id);if(job&&!terminal.has(job.status)){job.status='repairing';job.repairProgress=d.value;job.repairStage=d.stage;this.save();this.updateCards();}return;}
   if(!d?.prompt_id)return;const jobs=this.state.results.filter(j=>j.promptId===d.prompt_id);if(!jobs.length){this.pendingEvents ||= [];if(this.busy&&this.pendingEvents.length<200)this.pendingEvents.push([name,d]);return;}
-  if(name==='progress_state'){for(const [id,n] of Object.entries(d.nodes||{})){const j=jobs.find(x=>x.generator===String(id));if(j&&!terminal.has(j.status)&&j.status!=='repairing'){if(n.state==='running')j.status='running';if(n.max>0&&n.value>0)j.progress=n.value/n.max;}}}
-  if(name==='progress'){const j=jobs.find(x=>x.generator===String(d.node));if(j&&d.max>0&&!terminal.has(j.status)&&j.status!=='repairing'){j.progress=d.value/d.max;j.status='running';}}
-  if(name==='executing'&&d.node){const j=jobs.find(x=>x.generator===String(d.node));if(j&&!terminal.has(j.status)&&j.status!=='repairing')j.status='running';}
+  if(name==='progress_state'){for(const [id,n] of Object.entries(d.nodes||{})){const j=jobs.find(x=>x.generator===String(id));if(j&&!terminal.has(j.status)&&j.status!=='repairing'){if(n.state==='running'&&j.status!=='stopping')j.status='running';if(n.max>0&&n.value>0)j.progress=n.value/n.max;}}}
+  if(name==='progress'){const j=jobs.find(x=>x.generator===String(d.node));if(j&&d.max>0&&!terminal.has(j.status)&&j.status!=='repairing'){j.progress=d.value/d.max;if(j.status!=='stopping')j.status='running';}}
+  if(name==='executing'&&d.node){const j=jobs.find(x=>x.generator===String(d.node));if(j&&!terminal.has(j.status)&&j.status!=='repairing'&&j.status!=='stopping')j.status='running';}
   if(name==='executed'){
    const job=jobs.find(x=>x.output===String(d.node));if(job&&d.output?.images){const record=d.output.dogma_records?.[0];Object.assign(job,record||{images:d.output.images,status:'completed',finished:Date.now()});this.renderFilters();this.renderGallery();}
   }
   if(name==='execution_error'){const failed=jobs.find(j=>j.generator===String(d.node_id)||j.output===String(d.node_id));for(const job of jobs)if(!terminal.has(job.status)){job.stoppedProgress=this.jobProgress(job).percent;job.status=job===failed?'failed':'cancelled';if(job===failed)job.errorVisibleUntil=Date.now()+5000;job.error=job===failed?d.exception_message:'Batch arrestato da Comfy. Nessun retry automatico.';job.finished=Date.now();}this.note(d.exception_message||'Errore nel batch.',true);}
   if(name==='execution_interrupted')for(const job of jobs)if(!terminal.has(job.status)){job.stoppedProgress=this.jobProgress(job).percent;job.status='cancelled';job.finished=Date.now();}
+  if(name==='execution_start')for(const job of jobs)if(job.status==='queued')job.status='running';
   if(name==='execution_success'){this.recover();this.refreshCredits();this.refreshLibrary();}this.save();this.updateCards();
  }
- async recover(){
-  if(this.recovering||!this.bridge.history||this.closed)return;this.recovering=true;
-  try{const history=await this.bridge.history();if(this.closed)return;let changed=false;
-   for(const record of Object.values(history||{})){
-    const meta=record.prompt?.[3]?.extra_pnginfo?.workflow?.extra?.dogma_api_batch;if(meta?.session!==this.state.session)continue;
-    for(const saved of meta.jobs){let job=this.state.results.find(x=>x.id===saved.id);if(!job){job=copy(saved);this.state.results.push(job);changed=true;}if(job.imported)continue;job.promptId=record.prompt[1];const ui=record.outputs?.[job.output];if(ui?.images?.length){const result=ui.dogma_records?.[0]||{images:ui.images,status:'completed',finished:Date.now()};if(JSON.stringify(job.images)!==JSON.stringify(result.images))changed=true;Object.assign(job,result);}else if(record.status?.completed&&!terminal.has(job.status)){job.stoppedProgress=this.jobProgress(job).percent;job.status=record.status.status_str==='success'?'missing':'failed';job.errorVisibleUntil=Date.now()+5000;job.finished=Date.now();job.error='Comfy non ha restituito questo output.';}}
+ async recover(force=false){
+  if(this.recovering||!this.bridge.history||this.closed||(!force&&Date.now()-(this.lastRecovery||0)<3000))return;this.recovering=true;this.lastRecovery=Date.now();
+  try{
+   const queue=this.bridge.queueState?await this.bridge.queueState():null;
+   const history=await this.bridge.history();if(this.closed)return;let changed=false;
+   for(const [id,record] of Object.entries(history||{})){
+    const meta=record.prompt?.[3]?.extra_pnginfo?.workflow?.extra?.dogma_api_batch;
+    for(const saved of meta?.jobs||[]){const candidate=copy(saved);if(restoreVideoReference(candidate,record.prompt?.[2])||videoSource(candidate)){if(!this.videoSources.has(saved.id))changed=true;this.videoSources.set(saved.id,{videoEdit:true,baseReference:candidate.baseReference});}}
+    for(const saved of meta?.jobs||[])for(const collection of [this.state.results,this.library]){const existing=collection.find(j=>j.id===saved.id);if(existing&&restoreVideoReference(existing,record.prompt?.[2]))changed=true;}
+    if(meta?.session!==this.state.session)continue;
+    for(const saved of meta.jobs||[]){let job=this.state.results.find(x=>x.id===saved.id);if(!job){job=copy(saved);this.state.results.push(job);changed=true;}job.promptId=id;}
    }
-   this.save();if(changed){this.renderFilters();this.renderGallery();}else this.updateCards();
-  }catch{this.note('La cronologia non è momentaneamente disponibile. I batch già accettati continuano in Comfy.',true);}finally{this.recovering=false;}
+   for(const job of this.state.results){if(job.imported)continue;const before=JSON.stringify([job.status,job.images,job.error]);reconcileJob(job,history?.[job.promptId],queue);restoreVideoReference(job,history?.[job.promptId]?.prompt?.[2]);if(before!==JSON.stringify([job.status,job.images,job.error]))changed=true;}
+   this.save();if(changed){this.renderFilters();this.renderGallery();}else this.updateCards();this.updateHeader();
+  }catch{this.note('Stato Comfy momentaneamente non disponibile. Nessun retry automatico.',true);}finally{this.recovering=false;}
  }
+
 }

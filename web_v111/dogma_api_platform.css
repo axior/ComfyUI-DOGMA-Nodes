@@ -205,3 +205,9 @@
 .dap-field:has([aria-invalid="true"]){outline:1px solid var(--orange);outline-offset:-1px}
 
 .dap-ref-audio{display:flex;align-items:center;justify-content:center;min-height:140px}.dap-ref-audio audio{width:90%;height:40px;margin:48px 0;object-fit:initial}
+
+/* Video edits use the same hover divider and Compare toggle as image edits. */
+.dap-video-hover>.dap-original-cover>video{display:block;width:100%;height:100%;object-fit:contain}
+.dap-viewer-video-host{position:absolute;inset:0;cursor:crosshair;line-height:0}
+.dap-video-hover>.dap-compare-line{z-index:2}
+.dap-video-hover>.dap-original-cover{background:#030303}

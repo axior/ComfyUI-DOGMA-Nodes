@@ -1,18 +1,18 @@
 import { app } from '../../scripts/app.js';
 import { api } from '../../scripts/api.js';
-import { PlatformUI } from './dogma_api_ui.js?v=1.0.64';
-import { ALL_FAMILIES,copy,migrateState,activeReferences,inputSpec,viewParameters,parameterSpecs,modelValues,modelType,modelParameters,parameterKey,happywanMediaInputs,mediaKind } from './dogma_api_core.js?v=1.0.64';
+import { PlatformUI } from './dogma_api_ui.js?v=1.0.65';
+import { ALL_FAMILIES,copy,migrateState,activeReferences,inputSpec,viewParameters,parameterSpecs,modelValues,modelType,modelParameters,parameterKey,happywanMediaInputs,mediaKind } from './dogma_api_core.js?v=1.0.65';
 const ROOT=new URL('.',import.meta.url);
-const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('dogma_api_platform.css?v=1.0.64',ROOT);document.head.append(css);
+const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('dogma_api_platform.css?v=1.0.65',ROOT);document.head.append(css);
 let opened=null,queueLock=false;
-const cachedSchemas=fetch(new URL('dogma_api_schemas.json?v=1.0.64',ROOT)).then(r=>r.json()).catch(()=>({}));
+const cachedSchemas=fetch(new URL('dogma_api_schemas.json?v=1.0.65',ROOT)).then(r=>r.json()).catch(()=>({}));
 
 class ComfyBridge {
  constructor(node){this.node=node;this.preview=false;this.pricingNodes=new Map();}
  get widget(){return this.node.widgets.find(w=>w.name==='config');}
  load(){const s=JSON.parse(this.widget.value||'{}');if(!s.models)throw new Error('Apri DOGMA_API_PLATFORM_V5.json.');return migrateState(s);}
  async initialize(state){
-  const [defaults,catalog,cached]=await Promise.all([(await fetch(new URL('dogma_api_defaults.json?v=1.0.64',ROOT))).json(),this.request('/catalog'),cachedSchemas]);
+  const [defaults,catalog,cached]=await Promise.all([(await fetch(new URL('dogma_api_defaults.json?v=1.0.65',ROOT))).json(),this.request('/catalog'),cachedSchemas]);
   for(const [key,value] of Object.entries(defaults.models))state.models[key] ||= copy(value);
   this.catalog=catalog;this.defs=cached;
   const live=await Promise.allSettled(Object.keys(cached).map(async type=>{const r=await api.fetchApi('/object_info/'+encodeURIComponent(type));if(!r.ok)throw new Error(type);const d=await r.json();return [type,d[type]];}));
@@ -33,7 +33,7 @@ class ComfyBridge {
  explorer(path){return this.request('/explorer',{path});}
  logo(){return new URL('dogma_api_logo.png',ROOT).href;}
  view(file){if(file?.workspace&&file?.relative)return api.apiURL('/dogma/api/v2/workspace-media?'+new URLSearchParams({workspace:file.workspace,relative:file.relative}));if(file?.url)return file.url;return api.apiURL('/view?'+new URLSearchParams(viewParameters(file)));}
- async request(path,body){const headers={};if(this.catalog?.access?.token)headers['X-Dogma-Access']=this.catalog.access.token;if(body!==undefined)headers['Content-Type']='application/json';const response=await api.fetchApi('/dogma/api/v2'+path,{method:body===undefined?'GET':'POST',headers,...(body!==undefined?{body:JSON.stringify(body)}:{})});if(!response.ok)throw new Error((await response.text()).slice(0,800));return response.json();}
+ async request(path,body,signal){const headers={};if(this.catalog?.access?.token)headers['X-Dogma-Access']=this.catalog.access.token;if(body!==undefined)headers['Content-Type']='application/json';const response=await api.fetchApi('/dogma/api/v2'+path,{signal,method:body===undefined?'GET':'POST',headers,...(body!==undefined?{body:JSON.stringify(body)}:{})});if(!response.ok)throw new Error((await response.text()).slice(0,800));return response.json();}
  async upload(file){const body=new FormData();body.append('image',file,file.name);body.append('type','input');body.append('subfolder','DOGMA_API');body.append('overwrite','false');const r=await api.fetchApi('/upload/image',{method:'POST',body});if(!r.ok)throw new Error('Caricamento non riuscito.');const d=await r.json();return {file:[d.subfolder,d.name].filter(Boolean).join('/'),kind:mediaKind(file)};}
  async workspace(path){return this.request('/workspace',{path});}
  async chooseFolder(){return {browse:true};}
@@ -69,6 +69,22 @@ class ComfyBridge {
   const missing=types.filter(t=>!available.includes(t));if(missing.length)throw new Error('Nodi mancanti: '+missing.join(', '));
   await Promise.all(activeReferences(state).flatMap(ref=>[ref.file,ref.process?.maskFile].filter(Boolean)).map(async file=>{const r=await fetch(this.view(file),{method:'HEAD'});if(!r.ok)throw new Error('Reference assente: '+file+'. Ricaricala dal pannello.');}));
  }
+ async prepareVideos(compiled){
+  const generators=Object.values(compiled.output).filter(n=>n.class_type.startsWith('HappyWan'));
+  const ids=[...new Set(generators.flatMap(n=>Object.values(n.inputs).filter(v=>Array.isArray(v)&&compiled.output[v[0]]?.class_type==='LoadVideo').map(v=>v[0])))];
+  if(!ids.length)return [];
+  this.mediaController=new AbortController();
+  try{
+   const data=await this.request('/prepare-happywan-videos',{files:ids.map(id=>compiled.output[id].inputs.file)},this.mediaController.signal);
+   const replacements=new Map(),converted=data.videos.filter(v=>v.converted);
+   for(const [i,id] of ids.entries())if(data.videos[i].converted){const replacement='happywan_video_'+i;compiled.output[replacement]=copy(compiled.output[id]);compiled.output[replacement].inputs.file=data.videos[i].file;replacements.set(id,replacement);}
+   for(const n of generators)for(const [key,value] of Object.entries(n.inputs))if(Array.isArray(value)&&replacements.has(value[0]))n.inputs[key]=[replacements.get(value[0]),value[1]];
+   for(const job of compiled.jobs.filter(j=>j.family==='happywan')){job.mediaPreparation=converted;job.mediaNotice=converted.map(v=>v.notice).join(' ');const output=compiled.output[job.output];output.inputs.metadata=JSON.stringify({...JSON.parse(output.inputs.metadata),mediaPreparation:converted,mediaNotice:job.mediaNotice});}
+   return converted.map(v=>v.notice);
+  }finally{this.mediaController=null;}
+ }
+ cancelPreparation(){this.mediaController?.abort();}
+ async queueState(){const r=await api.fetchApi('/queue',{signal:AbortSignal.timeout(10000)});if(!r.ok)throw new Error('Coda Comfy non disponibile.');return r.json();}
  async queue(compiled,batch,state){
   if(queueLock||app.processingQueue||app.queueItems?.length)throw new Error('Comfy sta già inviando una richiesta. Riprova tra un momento.');
   queueLock=true;let result=null,used=false,queueError=null,build,capture;
@@ -82,9 +98,9 @@ class ComfyBridge {
    if(!result?.prompt_id)throw new Error('Comfy non ha accettato il batch. Controlla accesso e messaggi di Comfy.');return result.prompt_id;
   }finally{if(build&&app.graphToPrompt===build)app.graphToPrompt=nativeBuild;if(capture&&api.queuePrompt===capture)api.queuePrompt=nativeQueue;queueLock=false;}
  }
- subscribe(handler){const controller=new AbortController();for(const name of ['execution_start','executing','executed','execution_success','execution_error','execution_interrupted','progress','progress_state','dogma_video_repair'])api.addEventListener(name,e=>{let d=e.detail;if(name==='execution_start')this.activePrompt=d.prompt_id;if(name==='executing'&&(typeof d==='string'||d===null))d={node:d,prompt_id:this.activePrompt};handler(name,d);},{signal:controller.signal});return ()=>controller.abort();}
- async history(){const r=await api.fetchApi('/history?max_items=200');if(!r.ok)throw new Error('Cronologia non disponibile.');return r.json();}
- async cancel(id){const r=await api.fetchApi('/jobs/'+encodeURIComponent(id)+'/cancel',{method:'POST'});if(r.ok)return r.json();if(r.status!==404)throw new Error('Interruzione non riuscita.');await api.fetchApi('/queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({delete:[id]})});const stopped=await api.fetchApi('/interrupt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt_id:id})});if(!stopped.ok)throw new Error('Interruzione non riuscita.');}
+ subscribe(handler){const controller=new AbortController();for(const name of ['execution_start','executing','executed','execution_success','execution_error','execution_interrupted','progress','progress_state','dogma_video_repair'])api.addEventListener(name,e=>{let d=e.detail;if(name==='execution_start')this.activePrompt=d.prompt_id;if(name==='executing'){if(typeof d==='string'||d===null)d={node:d,prompt_id:this.activePrompt};else if(d&&!d.prompt_id)d={...d,prompt_id:this.activePrompt};}handler(name,d);},{signal:controller.signal});return ()=>controller.abort();}
+ async history(){const r=await api.fetchApi('/history?max_items=200',{signal:AbortSignal.timeout(10000)});if(!r.ok)throw new Error('Cronologia non disponibile.');return r.json();}
+ async cancel(id){const r=await api.fetchApi('/jobs/'+encodeURIComponent(id)+'/cancel',{method:'POST',signal:AbortSignal.timeout(10000)});if(r.ok)return r.json();if(r.status!==404)throw new Error('Interruzione non riuscita.');await api.fetchApi('/queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({delete:[id]})});const stopped=await api.fetchApi('/interrupt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt_id:id})});if(!stopped.ok)throw new Error('Interruzione non riuscita.');}
  download(state){this.save(state);const url=URL.createObjectURL(new Blob([JSON.stringify(app.graph.serialize(),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='DOGMA_API_PLATFORM_SESSION.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  close(){opened=null;}
 }

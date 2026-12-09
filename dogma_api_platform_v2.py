@@ -464,6 +464,21 @@ def register_routes():
             return web.json_response({'opened':True})
         except (ValueError,OSError) as exc:raise web.HTTPBadRequest(text=str(exc))
 
+    @routes.post('/dogma/api/v2/prepare-happywan-videos')
+    async def prepare_happywan_videos(request):
+        access.browser(request);data=await request.json()
+        from .dogma_api_media import prepare_happywan
+        cancelled=threading.Event()
+        def disconnected():
+            return cancelled.is_set() or request.transport is None or request.transport.is_closing()
+        try:
+            result=await asyncio.to_thread(prepare_happywan,data.get('files'),folder_paths.get_input_directory(),folder_paths.get_annotated_filepath,disconnected)
+            return web.json_response(result)
+        except asyncio.CancelledError:
+            cancelled.set();raise
+        except InterruptedError as exc:raise web.HTTPBadRequest(text=str(exc))
+        except (ValueError,OSError,ImportError) as exc:raise web.HTTPBadRequest(text=str(exc))
+
     @routes.post('/dogma/api/v2/reference-preview')
     async def preview(request):
         access.browser(request);data=await request.json()

@@ -1,3 +1,4 @@
 scipy>=1.10
 av>=18.0
 opencv-python>=4.8
+imageio-ffmpeg>=0.6

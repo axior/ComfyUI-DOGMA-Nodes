@@ -1,5 +1,6 @@
+import {videoSource,hoverVideoCompare} from './dogma_api_video_compare.js?v=1.0.65';
 import { icon } from './dogma_api_icons.js?v=1.0.57';
-import {savedFilename} from './dogma_api_core.js?v=1.0.60';
+import {savedFilename} from './dogma_api_core.js?v=1.0.65';
 
 export async function copyFullImage(url){
  if(!navigator.clipboard?.write||!globalThis.ClipboardItem)throw new Error('La copia immagini richiede HTTPS o localhost. Puoi scaricare il file a piena risoluzione.');
@@ -58,9 +59,25 @@ export function openViewer(ui,item,other=null){
  if(job.kind!=='video'){const copy=button('copy','Copia immagine a piena risoluzione',async()=>{try{await copyFullImage(bridge.view(file));hint.textContent='Immagine copiata alla risoluzione originale.';}catch(e){hint.textContent=e.message;}});toolbar.append(copy);}
  if(other&&(job.kind==='video'||other.job.kind==='video')){surface.remove();toolbar.querySelectorAll('button').forEach(b=>{if(b.title.includes('zoom')||b.title.includes('100%')||b.title.includes('Adatta'))b.remove();});percent.remove();videoComparison(stage,item,other,bridge,dialog,hint);return;}
  if(job.kind==='video'){
-  const video=document.createElement('video');video.src=bridge.view(file);video.controls=true;video.autoplay=true;video.className='dap-viewer-video';stage.append(video);surface.remove();toolbar.querySelectorAll('button').forEach(b=>{if(b.title.includes('zoom')||b.title.includes('100%')||b.title.includes('Adatta'))b.remove();});percent.remove();hint.textContent='Esc o clic nel vuoto per chiudere';
-  dialog.addEventListener('close',()=>{video.pause();video.removeAttribute('src');video.load();},{once:true});return;
+  const video=document.createElement('video');video.src=bridge.view(file);video.controls=true;video.autoplay=true;video.playsInline=true;video.className='dap-viewer-video';
+  const original=videoSource(job);let comparison=null;
+  if(original){
+   // Keep the native timeline outside the overlay so seeking remains accessible.
+   video.controls=false;const host=document.createElement('div');host.className='dap-viewer-video-host';host.append(video);stage.append(host);
+   comparison=hoverVideoCompare(host,video,bridge.view(original),()=>ui.state.compareEnabled!==false,ui.root);
+   const controls=document.createElement('div');controls.className='dap-video-sync';
+   const play=document.createElement('button');play.textContent='Play / Pausa';play.onclick=()=>{if(video.paused){if(video.ended)video.currentTime=0;video.play().catch(()=>{hint.textContent='Riproduzione non disponibile.';});}else video.pause();};
+   const seek=document.createElement('input');seek.type='range';seek.min='0';seek.max='0';seek.step='.01';seek.value='0';seek.setAttribute('aria-label','Posizione confronto video');
+   const time=document.createElement('span'),sound=document.createElement('button');sound.textContent='Audio ON';sound.onclick=()=>{video.muted=!video.muted;sound.textContent=video.muted?'Audio OFF':'Audio ON';};
+   const update=()=>{seek.max=String(Number.isFinite(video.duration)?video.duration:0);seek.value=String(video.currentTime);time.textContent=`${video.currentTime.toFixed(1)}s / ${Number(seek.max).toFixed(1)}s`;};
+   seek.oninput=()=>{video.currentTime=Number(seek.value);};video.addEventListener('loadedmetadata',update);video.addEventListener('timeupdate',update);
+   controls.append(play,seek,time,sound);stage.after(controls);hint.textContent='Compare: originale a sinistra, risultato a destra · sposta il mouse per confrontare · riproduzione sincronizzata';
+  }else{stage.append(video);hint.textContent='Esc o clic nel vuoto per chiudere';}
+  toolbar.append(ui.compareToggle(!!original));surface.remove();stage.setAttribute('aria-label','Video ingrandito');
+  toolbar.querySelectorAll('button').forEach(b=>{if(b.title.includes('zoom')||b.title.includes('100%')||b.title.includes('Adatta'))b.remove();});percent.remove();
+  dialog.addEventListener('close',()=>{comparison?.dispose();video.pause();video.removeAttribute('src');video.load();},{once:true});return;
  }
+
  const original=other?bridge.view(other.file):job.imageEdit&&job.baseReference?(job.baseReference.comparePreview||bridge.view(job.baseReference.processedPreview||job.baseReference.file)):null;
  toolbar.append(ui.compareToggle(!!original));
  const compare=hoverCompare(surface,bridge.view(file),original,()=>ui.state.compareEnabled!==false);
