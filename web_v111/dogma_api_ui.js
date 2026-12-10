@@ -2,7 +2,8 @@ import {restoreVideoReference,videoSource,hoverVideoCompare} from './dogma_api_v
 import {reconcileJob} from './dogma_api_execution.js?v=1.0.65';
 import {ALL_FAMILIES,copy,families,orderedFamilies,plannedJobs,compileBatch,validateState,titleParts,todayCode,filterResults,migrateState,activeReferences,visibleReferences,choicesFor,sortedChoices,safeName,orderResults,savedFilename,preparedMask,mediaKind,videoEngine,modelParameters,parameterKey,NANO_MODELS,selectNanoModel} from './dogma_api_core.js?v=1.0.65';
 import {icon} from './dogma_api_icons.js?v=1.0.57';
-import {hoverCompare,openViewer} from './dogma_api_viewer.js?v=1.0.65';
+import {hoverCompare,openViewer} from './dogma_api_viewer.js?v=1.0.67';
+import {referenceReorder,reorderReferences} from './dogma_api_reference_order.js?v=1.0.67';
 import {modelReorder} from './dogma_api_model_order.js?v=1.0.61';
 import {referenceEditor} from './dogma_api_reference_editor.js?v=1.0.57';
 
@@ -31,7 +32,7 @@ export class PlatformUI {
   this.timer=setInterval(()=>{this.updateCards();this.refreshPrices();if(this.state.results.some(r=>!terminal.has(r.status)))this.recover();},500);
   this.creditTimer=setInterval(()=>this.refreshCredits(),30000);
  }
- close(){if(this.closed)return;this.save();this.closed=true;clearInterval(this.timer);clearInterval(this.creditTimer);this.unsubscribe?.();this.mediaDisposers.splice(0).forEach(dispose=>dispose());for(const modal of [...(this.modals||[])].reverse())modal.close();this.root.close();this.root.remove();for(const u of this.urls)URL.revokeObjectURL(u);this.bridge.close?.();}
+ close(){if(this.closed)return;this.save();this.closed=true;this.referenceReorder?.();clearInterval(this.timer);clearInterval(this.creditTimer);this.unsubscribe?.();this.mediaDisposers.splice(0).forEach(dispose=>dispose());for(const modal of [...(this.modals||[])].reverse())modal.close();this.root.close();this.root.remove();for(const u of this.urls)URL.revokeObjectURL(u);this.bridge.close?.();}
  note(text,bad=false){if(!this.notice)return;this.notice.textContent=text;this.notice.classList.toggle('is-error',bad);}
  build(){
   const header=el('header','','dap-header'),brand=el('div','','dap-brand'),logo=el('img');logo.src=this.bridge.logo();logo.alt='DOGMA';brand.append(logo,el('span','API Platform'));
@@ -97,7 +98,7 @@ export class PlatformUI {
  }
  filenamePreview(){return [...titleParts(this.state),'MODEL',this.state.mode==='video'?'00001.mp4':'00001.png'].filter(Boolean).join('_');}
  renderRefs(){
-  if(!this.refs)return;this.refs.replaceChildren();
+  if(!this.refs)return;this.referenceReorder?.();this.referenceReorder=null;this.refs.replaceChildren();
   const visible=visibleReferences(this.state);
   visible.forEach((r,i)=>{
    const tile=el('article','','dap-ref');tile.classList.toggle('disabled',!r.enabled);tile.dataset.ref=String(i);
@@ -107,7 +108,6 @@ export class PlatformUI {
    const tools=el('div','','dap-ref-tools');tools.append(this.toggle(`Attiva reference ${i+1}`,r.enabled,v=>{r.enabled=v;this.save();this.renderRefs();this.refreshPrices();}));
    if(r.kind==='image')tools.append(ib('edit',`Modifica reference ${i+1}`,()=>referenceEditor(this,r)));
    else if(r.kind==='video')tools.append(ib('play',`Apri video reference ${i+1}`,()=>this.referenceVideo(r)));
-   if(i>0)tools.append(ib('arrow',`Sposta prima reference ${i+1}`,()=>{const a=this.state.references.indexOf(visible[i-1]),b=this.state.references.indexOf(r);[this.state.references[a],this.state.references[b]]=[r,visible[i-1]];this.save();this.renderRefs();}));
    tools.append(ib('close',`Rimuovi reference ${i+1}`,()=>{this.state.references.splice(this.state.references.indexOf(r),1);this.save();this.renderRefs();this.refreshPrices();}));
    tile.append(media,el('span',`${String(i+1).padStart(2,'0')} / ${r.kind.toUpperCase()}`,'dap-ref-order'),tools);
    if(r.process?.enabled)tile.append(el('span','EDIT','dap-ref-edited'));
@@ -117,6 +117,11 @@ export class PlatformUI {
    this.refs.append(tile);
   });
   const frames=this.state.mode==='video'&&this.state.models.seedance.engine==='frames',mixed=this.state.mode==='video'&&!frames;const add=ib('plus',mixed?'Aggiungi immagini, video o audio':'Aggiungi immagine',()=>this.pickReferences(),'dap-add');const hoverIcon=icon(mixed?'media':'image');hoverIcon.classList.add('dap-add-hover');add.append(hoverIcon);if(!frames||visible.length<2)this.refs.append(add);
+  if(visible.length>1)this.referenceReorder=referenceReorder(this.refs,order=>{
+   this.state.references=reorderReferences(this.state.references,visible,order);this.save();this.refreshPrices();
+   // Let the completed drag's click be suppressed before rebuilding the tiles.
+   setTimeout(()=>{if(!this.closed)this.renderRefs();},0);
+  });
  }
  pickReferences(replace=null){const i=el('input');i.type='file';i.accept=this.state.mode==='video'&&this.state.models.seedance.engine!=='frames'?'image/*,video/*,audio/*':'image/*';i.multiple=!replace;i.hidden=true;this.root.append(i);i.onchange=()=>{this.addReferences([...i.files],replace);i.remove();};i.addEventListener('cancel',()=>i.remove(),{once:true});i.click();}
  dropReferences(e){
@@ -199,9 +204,9 @@ export class PlatformUI {
   const errors=el('label','','dap-error-filter');errors.append(this.toggle('Mostra o nascondi generazioni fallite',!s.filters.hideErrors,checked=>{s.filters.hideErrors=!checked;this.save();this.renderGallery();},'span'),el('span','Mostra errori'));this.filters.append(errors,this.compareToggle(),ib('refresh','Aggiorna libreria',()=>this.refreshLibrary()));
  }
  renderGallery(){
-  const scroll=this.galleryViewport?.scrollTop||0,version=this.galleryVersion=(this.galleryVersion||0)+1;this.mediaDisposers.splice(0).forEach(dispose=>dispose());this.gallery.replaceChildren();this.cards.clear();const list=filterResults(this.allResults(),this.state.filters);
+  const scroll=this.galleryViewport?.scrollTop||0,version=this.galleryVersion=(this.galleryVersion||0)+1;this.mediaDisposers.splice(0).forEach(dispose=>dispose());this.gallery.replaceChildren();this.cards.clear();const list=filterResults(this.allResults(),this.state.filters);this.galleryItems=[];
   if(!list.length){const empty=el('div','','dap-empty');empty.append(el('span','DOGMA / OUTPUT'),el('h2',this.allResults().length?'Nessun risultato con questi filtri.':'Pronto per il prossimo frame.'),el('p',this.allResults().length?'Cambia progetto, scena o modelli per vedere gli altri output.':'Scegli i modelli e la quantità. Run avvia le richieste API in parallelo.'));this.gallery.append(empty);return;}
-  const pending=list.flatMap(job=>(job.images?.length?job.images:[null]).map((file,index)=>({job,file,index})));let offset=0;
+  const pending=list.flatMap(job=>(job.images?.length?job.images:[null]).map((file,index)=>({job,file,index})));this.galleryItems=pending.filter(item=>item.file&&['image','video'].includes(item.job.kind));let offset=0;
   const append=()=>{if(this.closed||version!==this.galleryVersion)return;const fragment=document.createDocumentFragment();for(const item of pending.slice(offset,offset+40))fragment.append(this.card(item.job,item.file,item.index));this.gallery.append(fragment);offset+=40;this.updateCards();this.updateSelection();if(offset<pending.length)requestAnimationFrame(append);};append();this.galleryViewport.scrollTop=scroll;this.applyDensity();
  }
  card(job,file,index){

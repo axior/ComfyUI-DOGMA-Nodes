@@ -211,3 +211,13 @@
 .dap-viewer-video-host{position:absolute;inset:0;cursor:crosshair;line-height:0}
 .dap-video-hover>.dap-compare-line{z-index:2}
 .dap-video-hover>.dap-original-cover{background:#030303}
+
+/* Drag the existing reference surface; controls remain independently clickable. */
+.dap-refs-sortable>.dap-ref,.dap-refs-sortable>.dap-ref>img,.dap-refs-sortable>.dap-ref>video{cursor:grab;user-select:none}
+.dap-refs-sortable>.dap-ref-dragging{opacity:.55;cursor:grabbing}
+.dap-refs-sortable>.dap-ref-dragging>img,.dap-refs-sortable>.dap-ref-dragging>video{cursor:grabbing}
+/* Compact navigation stays outside the zoom/pan surface and video timeline. */
+.dap-viewer-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:5;display:flex;align-items:center;justify-content:center;width:36px;height:52px;padding:8px;border:0;border-radius:4px;background:#0006;color:#fffb}
+.dap-viewer-nav.previous{left:18px}.dap-viewer-nav.next{right:18px}
+.dap-viewer-nav.next>.dap-icon{transform:rotate(180deg)}
+.dap-viewer-nav>.dap-icon{width:20px;height:20px}

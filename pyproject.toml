@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-dogma-nodes"
 description = "Custom ComfyUI nodes for DOGMA AI video workflows."
-version = "1.0.66"
+version = "1.0.67"
 license = { file = "LICENSE" }
 dependencies = ["scipy>=1.10", "av>=18.0", "imageio-ffmpeg>=0.6", "opencv-python>=4.8"]
 
