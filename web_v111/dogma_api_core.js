@@ -6,7 +6,7 @@ export const FAMILIES=[
  {key:'seedream',name:'Seedream',short:'SD',type:'ByteDanceSeedreamNodeV3'},
 ];
 export const VIDEO_FAMILIES=[{key:'seedance',name:'Seedance',short:'V',type:'ByteDance2ReferenceNodeV2'},{key:'happywan',name:'HappyWan',short:'HW',type:'HappyWanReferenceToVideoApi'},{key:'fluxvideo',name:'FLUX 3.1 Video',short:'F31V',type:'Flux31ReferenceToVideoNode'}];
-const FLUX_VIDEO_DEFAULT={enabled:false,expanded:false,quantity:1,parameters:{mode:'quality',aspect_ratio:'auto',duration:'5',resolution:'720p',safety_tolerance:4,seed:42}};
+const FLUX_VIDEO_DEFAULT={enabled:false,outputAudio:true,expanded:false,quantity:1,parameters:{mode:'quality',aspect_ratio:'auto',duration:'5',resolution:'720p',safety_tolerance:4,seed:42}};
 export function fluxVideoType(s){
  if(videoEngine(s)==='frames')return 'Flux31ImageToVideoNode';
  return activeReferences(s).length?'Flux31ReferenceToVideoNode':'Flux31TextToVideoNode';
@@ -73,6 +73,7 @@ export function migrateState(raw){
  for(const m of Object.values(s.models||{})){m.parameters ||= m.variants?.[0]||{};delete m.variants;delete m.editVariant;delete m.seedMode;}
  s.models.happywan ||= copy(HAPPYWAN_DEFAULT);
  s.models.fluxvideo ||= copy(FLUX_VIDEO_DEFAULT);
+ s.models.fluxvideo.outputAudio ??= true;
  s.models.nano.nano3 ||= copy(NANO3_DEFAULT);
  s.filters.hideErrors ??= false;s.videoRepair ??= false;s.compareEnabled ??= true;
  s.modelOrder=[...new Set([...(Array.isArray(s.modelOrder)?s.modelOrder:[]),...ALL_FAMILIES.map(f=>f.key)])].filter(key=>ALL_FAMILIES.some(f=>f.key===key));
@@ -204,11 +205,12 @@ export function compileBatch(s,jobs,baseSeed,specFor){
   else{if(f.key==='gpt')inputs.n=1;images.forEach((x,j)=>inputs[`${f.key==='flux'?'':'model.'}images.image_${j+1}`]=x.link);}
   const gen=String(10000+i*10),save=String(10001+i*10);
   const videoEdit=s.mode==='video'&&(type==='Flux31ReferenceToVideoNode'&&videos.length>0||type==='HappyWanVideoEditApi'||type==='ByteDance2ReferenceNodeV2'&&inputs['model.task_type']==='edit');
-  Object.assign(job,{seed,generator:gen,output:save,videoEdit,videoRepair:s.mode==='video'&&f.key==='seedance'&&!!s.videoRepair,modelType:type,project:s.project||'',scene:s.scene||'',workspace:s.workspace||'',filename:titleParts(s).join('_'),imageEdit:s.mode==='image'&&s.imageEdit,baseReference:videoEdit&&videos.length?copy(videos[0].ref):s.mode==='image'&&s.imageEdit&&images.length?copy(images[0].ref):null,prompt,parameters:copy(inputs)});
+  Object.assign(job,{seed,generator:gen,output:save,videoEdit,videoRepair:s.mode==='video'&&['seedance','fluxvideo'].includes(f.key)&&!!s.videoRepair,modelType:type,project:s.project||'',scene:s.scene||'',workspace:s.workspace||'',filename:titleParts(s).join('_'),imageEdit:s.mode==='image'&&s.imageEdit,baseReference:videoEdit&&videos.length?copy(videos[0].ref):s.mode==='image'&&s.imageEdit&&images.length?copy(images[0].ref):null,prompt,parameters:copy(inputs)});
   if(job.baseReference)delete job.baseReference.editorDraft;
   output[gen]={class_type:type,inputs,_meta:{title:`${f.name} ${job.index+1}`}};
   const metadata={...copy(job),session:s.session,prefix:prefix(s,f),date:s.dateMode==='today'?todayCode():s.date,appendDate:s.appendDate};delete metadata.images;delete metadata.parameters;
   if(s.mode==='image')metadata.boundedDownload=true;
+  if(f.key==='fluxvideo')metadata.outputAudio=m.outputAudio!==false;
   output[save]={class_type:s.mode==='video'?'DOGMAAPIVideoOutputV2':'DOGMAAPIImageOutputV2',inputs:{[s.mode==='video'?'video':'images']:[gen,0],metadata:JSON.stringify(metadata)}};
  });
  return {output,jobs};

@@ -259,6 +259,54 @@ class DOGMAAPIImageOutputV2:
         return {'ui':{'images':files,'dogma_records':[record]},'result':()}
 
 
+def _without_audio(path):
+    """Stream copy without audio. Replace only after verifying packets and timing."""
+    import av
+    import hashlib
+    import tempfile
+    def signature():
+        return hashlib.sha256(), []
+    def add(state, packet):
+        state[0].update(bytes(packet))
+        state[1].append((packet.pts*packet.time_base if packet.pts is not None else None,
+                         packet.duration*packet.time_base if packet.duration else 0))
+    temp = None
+    try:
+        with av.open(str(path)) as clip:
+            if not clip.streams.audio:
+                return
+            video = clip.streams.video[0]
+            before = signature()
+            fd, name = tempfile.mkstemp(prefix='.dogma-noaudio-', suffix='.mp4', dir=path.parent)
+            os.close(fd)
+            temp = Path(name)
+            options = {'movflags': '+faststart+use_metadata_tags',
+                       'movie_timescale': str(video.time_base.denominator),
+                       'video_track_timescale': str(video.time_base.denominator)}
+            with av.open(str(temp), 'w', format='mp4', options=options) as dest:
+                dest.metadata.update(clip.metadata)
+                stream = dest.add_stream_from_template(video)
+                stream.time_base = video.time_base
+                for packet in clip.demux(video):
+                    if packet.size and packet.dts is not None:
+                        add(before, packet)
+                        packet.stream = stream
+                        dest.mux(packet)
+        after = signature()
+        with av.open(str(temp)) as check:
+            if check.streams.audio or len(check.streams.video) != 1:
+                raise ValueError('Tracce inattese nel video senza audio.')
+            for packet in check.demux(check.streams.video[0]):
+                if packet.size and packet.dts is not None:
+                    add(after, packet)
+        if not after[1] or before[0].digest()!=after[0].digest() or before[1]!=after[1]:
+            raise ValueError('Verifica dati video e tempi non riuscita.')
+        temp.replace(path)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
+
 class DOGMAAPIVideoOutputV2:
     @classmethod
     def INPUT_TYPES(cls):
@@ -301,6 +349,12 @@ class DOGMAAPIVideoOutputV2:
             source.unlink(missing_ok=True)
             raise
         files=[{'filename':filename,'subfolder':subfolder,'type':'output','format':'video/mp4'}]
+        flux = data.get('family') == 'fluxvideo'
+        if flux and data.get('outputAudio') is False:
+            try:
+                _without_audio(source)
+            except Exception:
+                data['warning'] = 'Rimozione audio non riuscita. Originale conservato con la sua traccia audio.'
         if data.get('videoRepair'):
             files[0]['variant']='original'
             try:
@@ -316,16 +370,16 @@ class DOGMAAPIVideoOutputV2:
                     management.throw_exception_if_processing_interrupted()
                 fixed=source.with_name(source.stem+'_FIX.mp4')
                 report=repair_video(source,fixed,Path(folder_paths.models_dir)/'DOGMA'/'rife',
-                                    cancel=check_cancel,progress=progress)
+                                    cancel=check_cancel,progress=progress,flux=flux)
                 data['repair']=report
                 files.append({'filename':fixed.name,'subfolder':subfolder,'type':'output','format':'video/mp4',
                               'variant':'repaired' if report['status']=='repaired' else 'checked'})
                 if report['status']=='skipped_quality':
-                    data['warning']='Fix non applicato: il controllo del movimento non ha confermato un miglioramento. La seconda copia conserva l’originale.'
+                    data['warning']=(data.get('warning','')+' ').lstrip()+'Fix non applicato: il controllo del movimento non ha confermato un miglioramento. La seconda copia conserva l’originale.'
             except Exception as exc:
                 # Never repeat a paid generation when only local post-processing fails.
                 data['repair']={'status':'failed','error':str(exc)}
-                data['warning']='Originale salvato. Correzione scatti non completata: '+(str(exc) or 'interrotta')
+                data['warning']=(data.get('warning','')+' ').lstrip()+'Originale salvato. Correzione scatti non completata: '+(str(exc) or 'interrotta')
         record=_record(json.dumps(data,ensure_ascii=False),files,'video')
         return {'ui':{'images':files,'animated':(True,),'dogma_records':[record]},'result':()}
 
