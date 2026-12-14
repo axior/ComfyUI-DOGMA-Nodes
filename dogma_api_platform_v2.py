@@ -356,9 +356,23 @@ def register_routes():
     import folder_paths
     access=H3Access();routes=PromptServer.instance.routes
 
+    from . import dogma_api_download as downloads
+
+    @routes.post('/dogma/api/v2/retry-image-download')
+    async def retry_image_download(request):
+        access.browser(request)
+        data = await request.json()
+        ticket = data.get('ticket') if isinstance(data, dict) else None
+        if not isinstance(ticket, str) or not downloads.request_retry(ticket):
+            raise web.HTTPConflict(text='La finestra per riprovare il download è scaduta.')
+        return web.json_response({'accepted': True})
+
     @routes.get('/dogma/api/v2/catalog')
     async def catalog(request):
         capabilities=access.catalog(request,_output())
+        if not downloads.install():
+            import logging
+            logging.warning('[DOGMA] Image download guard unavailable on this version of ComfyUI.')
         return web.json_response({'access':{**capabilities,'output_root':str(_output()/'DOGMA'/'API')},'frontend':frontend_modules(PromptServer.instance.web_root),'version':'1.0.56'})
 
     @routes.post('/dogma/api/v2/workspace')

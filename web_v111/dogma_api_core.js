@@ -5,7 +5,19 @@ export const FAMILIES=[
  {key:'flux',name:'Flux 3',short:'F3',type:'Flux3ImageNode'},
  {key:'seedream',name:'Seedream',short:'SD',type:'ByteDanceSeedreamNodeV3'},
 ];
-export const VIDEO_FAMILIES=[{key:'seedance',name:'Seedance',short:'V',type:'ByteDance2ReferenceNodeV2'},{key:'happywan',name:'HappyWan',short:'HW',type:'HappyWanReferenceToVideoApi'}];
+export const VIDEO_FAMILIES=[{key:'seedance',name:'Seedance',short:'V',type:'ByteDance2ReferenceNodeV2'},{key:'happywan',name:'HappyWan',short:'HW',type:'HappyWanReferenceToVideoApi'},{key:'fluxvideo',name:'FLUX 3.1 Video',short:'F31V',type:'Flux31ReferenceToVideoNode'}];
+const FLUX_VIDEO_DEFAULT={enabled:false,expanded:false,quantity:1,parameters:{mode:'quality',aspect_ratio:'auto',duration:'5',resolution:'720p',safety_tolerance:4,seed:42}};
+export function fluxVideoType(s){
+ if(videoEngine(s)==='frames')return 'Flux31ImageToVideoNode';
+ return activeReferences(s).length?'Flux31ReferenceToVideoNode':'Flux31TextToVideoNode';
+}
+export function fluxVideoInputs(s,images,videos,audios){
+ if(videoEngine(s)==='frames')return images.length?{start_frame:images[0].link}:{};
+ const links={};
+ for(const [kind,items] of Object.entries({image:images,video:videos,audio:audios}))
+  items.forEach((item,i)=>{links[kind+'s.'+kind+'_'+(i+1)]=item.link;});
+ return links;
+}
 const HAPPYWAN_DEFAULT={"enabled":false,"expanded":false,"quantity":1,"task":"reference","parameters":{"model":"happywan","model.resolution":"720P","model.ratio":"adaptive","model.duration":"5","model.audio":true,"model.seed":42,"model.watermark":false},"frames":{"model":"happywan","model.resolution":"720P","model.ratio":"adaptive","model.duration":"5","model.audio":true,"model.seed":42,"model.watermark":false},"edit":{"model":"happywan","model.resolution":"720P","model.audio":true,"model.seed":42,"model.watermark":false},"extend":{"model":"happywan","model.resolution":"720P","model.duration":"5","model.audio":true,"model.seed":42,"model.watermark":false}};
 export const NANO_MODELS=['Nano Banana 3','gemini-3-pro-image-preview','Nano Banana 2 (Gemini 3.1 Flash Image)'];
 const NANO3_DEFAULT={"resolution":"2K","resolution.aspect_ratio":"auto","background":"auto","thinking_level":"MEDIUM","seed":42,"response_modalities":"IMAGE","system_prompt":"Follow the user prompt and the assigned roles of the reference images precisely."};
@@ -13,7 +25,7 @@ export function selectNanoModel(s,value){const m=s.models.nano;m.engine=value===
 export const videoEngine=s=>s.models.seedance?.engine||'reference';
 export const parameterKey=(s,f)=>f.key==='nano'&&s.models.nano.engine==='nano3'?'nano3':f.key==='happywan'?(videoEngine(s)==='frames'?'frames':s.models.happywan.task==='edit'?'edit':s.models.happywan.task==='extend'?'extend':'parameters'):(s.models[f.key].engine==='frames'?'frames':'parameters');
 export const modelParameters=(s,f)=>s.models[f.key][parameterKey(s,f)];
-export const modelType=(s,f)=>f.key==='nano'&&s.models.nano.engine==='nano3'?'GeminiNanoBanana3':f.key==='happywan'?({frames:'HappyWanImageToVideoApi',edit:'HappyWanVideoEditApi',extend:'HappyWanVideoExtendApi',parameters:f.type}[parameterKey(s,f)]):(parameterKey(s,f)==='frames'?'ByteDance2FirstLastFrameNode':f.type);
+export const modelType=(s,f)=>f.key==='fluxvideo'?fluxVideoType(s):f.key==='nano'&&s.models.nano.engine==='nano3'?'GeminiNanoBanana3':f.key==='happywan'?({frames:'HappyWanImageToVideoApi',edit:'HappyWanVideoEditApi',extend:'HappyWanVideoExtendApi',parameters:f.type}[parameterKey(s,f)]):(parameterKey(s,f)==='frames'?'ByteDance2FirstLastFrameNode':f.type);
 export const ALL_FAMILIES=[...FAMILIES,...VIDEO_FAMILIES];
 export const families=s=>s.mode==='video'?VIDEO_FAMILIES:FAMILIES;
 export function orderedFamilies(s){
@@ -60,6 +72,7 @@ export function migrateState(raw){
  s.workspace ||= '';s.library ||= [];s.results ||= [];s.references ||= [];s.filters ||= {models:[],project:'*',scene:'*',kind:'all',workspace:'*'};s.density ??= 45;s.workExpanded ??= false;
  for(const m of Object.values(s.models||{})){m.parameters ||= m.variants?.[0]||{};delete m.variants;delete m.editVariant;delete m.seedMode;}
  s.models.happywan ||= copy(HAPPYWAN_DEFAULT);
+ s.models.fluxvideo ||= copy(FLUX_VIDEO_DEFAULT);
  s.models.nano.nano3 ||= copy(NANO3_DEFAULT);
  s.filters.hideErrors ??= false;s.videoRepair ??= false;s.compareEnabled ??= true;
  s.modelOrder=[...new Set([...(Array.isArray(s.modelOrder)?s.modelOrder:[]),...ALL_FAMILIES.map(f=>f.key)])].filter(key=>ALL_FAMILIES.some(f=>f.key===key));
@@ -124,10 +137,22 @@ export function validateState(s,specFor){
   if(frames&&!imgs.length)throw new Error('Aggiungi almeno un frame immagine.');
   if(s.models.seedance?.enabled){
    const m=s.models.seedance,p=frames?m.frames:m.parameters;
-   if(audios.length)throw new Error('Le reference audio sono supportate da HappyWan. Disattiva Seedance o le reference audio.');
+   if(audios.length)throw new Error('Le reference audio sono supportate da HappyWan e FLUX 3.1 Video. Disattiva Seedance o le reference audio.');
    if(!frames&&!refs.length)throw new Error('Seedance richiede una reference immagine o video.');
    if(!frames&&['edit','extend'].includes(p['model.task_type'])&&!videos.length)throw new Error('Seedance: Video Edit ed Extend richiedono un video sorgente.');
    if(imgs.length>30||videos.length>10)throw new Error('Troppe reference per Seedance 2.5.');
+  }
+  if(s.models.fluxvideo?.enabled){
+   if(frames&&(imgs.length!==1||imgs[0].role!=='first'))throw new Error('FLUX 3.1 Video accetta solo il First frame. Disattiva il Last frame o passa a Ref → Video.');
+   if(refs.length>8)throw new Error('FLUX 3.1 Video accetta al massimo 8 reference attive tra immagini, video e audio.');
+   if([...s.prompts.video].length>32768)throw new Error('FLUX 3.1 Video accetta fino a 32768 caratteri.');
+   if(!frames){
+    const count={image:imgs.length,video:videos.length,audio:audios.length};
+    for(const entry of s.prompts.video.matchAll(/(?:^|[^a-z0-9_])@(image|video|audio)(\d*)(?!\w)/gi)){
+     const i=Number(entry[2]||1);
+     if(i<1||i>count[entry[1].toLowerCase()])throw new Error('FLUX 3.1 Video richiede una reference attiva per @'+entry[1]+entry[2]+'.');
+    }
+   }
   }
   if(s.models.happywan?.enabled&&!frames){
    const task=s.models.happywan.task;
@@ -163,9 +188,11 @@ export function compileBatch(s,jobs,baseSeed,specFor){
   const f=ALL_FAMILIES.find(f=>f.key===job.family),m=s.models[f.key],inputs=copy(modelParameters(s,f));
   for(const k of Object.keys(inputs))if(k.startsWith('control_after_generate')||k==='n')delete inputs[k];
   const seed=(Number(baseSeed)+i)%2147483647;inputs[['seedream','happywan'].includes(f.key)?'model.seed':'seed']=seed;
-  const prompt=s.prompts[s.mode];inputs[s.mode==='video'?'model.prompt':'prompt']=prompt;
+  const prompt=s.prompts[s.mode];inputs[s.mode==='video'&&f.key!=='fluxvideo'?'model.prompt':'prompt']=prompt;
   let type=modelType(s,f);
-  if(f.key==='happywan'){
+  if(f.key==='fluxvideo'){
+   Object.assign(inputs,fluxVideoInputs(s,images,videos,audios));
+  }else if(f.key==='happywan'){
    Object.assign(inputs,happywanMediaInputs(s,images,videos,audios));
   }else if(s.mode==='video'){
    if(m.engine==='frames'){
@@ -176,11 +203,12 @@ export function compileBatch(s,jobs,baseSeed,specFor){
   }else if(f.key==='nano'){if(type==='GeminiNanoBanana3')images.forEach((x,j)=>inputs[`images.image_${j+1}`]=x.link);else if(nanoBatch)inputs.images=nanoBatch;}
   else{if(f.key==='gpt')inputs.n=1;images.forEach((x,j)=>inputs[`${f.key==='flux'?'':'model.'}images.image_${j+1}`]=x.link);}
   const gen=String(10000+i*10),save=String(10001+i*10);
-  const videoEdit=s.mode==='video'&&(type==='HappyWanVideoEditApi'||type==='ByteDance2ReferenceNodeV2'&&inputs['model.task_type']==='edit');
+  const videoEdit=s.mode==='video'&&(type==='Flux31ReferenceToVideoNode'&&videos.length>0||type==='HappyWanVideoEditApi'||type==='ByteDance2ReferenceNodeV2'&&inputs['model.task_type']==='edit');
   Object.assign(job,{seed,generator:gen,output:save,videoEdit,videoRepair:s.mode==='video'&&f.key==='seedance'&&!!s.videoRepair,modelType:type,project:s.project||'',scene:s.scene||'',workspace:s.workspace||'',filename:titleParts(s).join('_'),imageEdit:s.mode==='image'&&s.imageEdit,baseReference:videoEdit&&videos.length?copy(videos[0].ref):s.mode==='image'&&s.imageEdit&&images.length?copy(images[0].ref):null,prompt,parameters:copy(inputs)});
   if(job.baseReference)delete job.baseReference.editorDraft;
   output[gen]={class_type:type,inputs,_meta:{title:`${f.name} ${job.index+1}`}};
   const metadata={...copy(job),session:s.session,prefix:prefix(s,f),date:s.dateMode==='today'?todayCode():s.date,appendDate:s.appendDate};delete metadata.images;delete metadata.parameters;
+  if(s.mode==='image')metadata.boundedDownload=true;
   output[save]={class_type:s.mode==='video'?'DOGMAAPIVideoOutputV2':'DOGMAAPIImageOutputV2',inputs:{[s.mode==='video'?'video':'images']:[gen,0],metadata:JSON.stringify(metadata)}};
  });
  return {output,jobs};

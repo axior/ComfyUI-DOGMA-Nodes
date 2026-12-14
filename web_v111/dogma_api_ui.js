@@ -1,8 +1,8 @@
-import {restoreVideoReference,videoSource,hoverVideoCompare} from './dogma_api_video_compare.js?v=1.0.65';
-import {reconcileJob} from './dogma_api_execution.js?v=1.0.65';
-import {ALL_FAMILIES,copy,families,orderedFamilies,plannedJobs,compileBatch,validateState,titleParts,todayCode,filterResults,migrateState,activeReferences,visibleReferences,choicesFor,sortedChoices,safeName,orderResults,savedFilename,preparedMask,mediaKind,videoEngine,modelParameters,parameterKey,NANO_MODELS,selectNanoModel} from './dogma_api_core.js?v=1.0.65';
+import {restoreVideoReference,videoSource,hoverVideoCompare} from './dogma_api_video_compare.js?v=1.0.68';
+import {reconcileJob,trackPhase,jobLabel} from './dogma_api_execution.js?v=1.0.68';
+import {ALL_FAMILIES,copy,families,orderedFamilies,plannedJobs,compileBatch,validateState,titleParts,todayCode,filterResults,migrateState,activeReferences,visibleReferences,choicesFor,sortedChoices,safeName,orderResults,savedFilename,preparedMask,mediaKind,videoEngine,modelParameters,parameterKey,NANO_MODELS,selectNanoModel} from './dogma_api_core.js?v=1.0.68';
 import {icon} from './dogma_api_icons.js?v=1.0.57';
-import {hoverCompare,openViewer} from './dogma_api_viewer.js?v=1.0.67';
+import {hoverCompare,openViewer} from './dogma_api_viewer.js?v=1.0.68';
 import {referenceReorder,reorderReferences} from './dogma_api_reference_order.js?v=1.0.67';
 import {modelReorder} from './dogma_api_model_order.js?v=1.0.61';
 import {referenceEditor} from './dogma_api_reference_editor.js?v=1.0.57';
@@ -184,6 +184,7 @@ export class PlatformUI {
    this.field(body,displayName(key),value,v=>{values[key]=typeof value==='boolean'?v:typeof value==='number'?Number(v):v;if(key==='model'||spec?.[0]==='COMFY_DYNAMICCOMBO_V3'){this.bridge.changeModel?.(this.state,f);this.renderControls();}this.save();this.refreshPrices();this.recheckValidation();},opts);
   }
   if(values.system_prompt!==undefined){const advanced=el('details','','dap-advanced');advanced.append(el('summary','SYSTEM PROMPT'));const text=el('textarea');text.value=values.system_prompt;text.setAttribute('aria-label',f.name+' system prompt');text.oninput=()=>{values.system_prompt=text.value;this.save();};advanced.append(text);body.append(advanced);}
+  if(f.key==='fluxvideo')body.append(el('div',videoEngine(this.state)==='frames'?'Usa solo il First frame. FLUX 3.1 non supporta il Last frame.':'Solo prompt o fino a 8 reference (@Image1, @Video1, @Audio1). Usa i primi 20 s di ogni video e audio fino a 60 s.','dap-field-hint'));
   if(f.key==='happywan')body.append(el('div',videoEngine(this.state)==='frames'?'Usa un First frame, un Last frame o entrambi.':m.task==='edit'?'Il primo video è quello da modificare (@Video1). Gli altri sono reference. La durata segue il video sorgente.':m.task==='extend'?'Usa un solo video. L’output contiene soltanto la nuova parte; descrivi nel prompt se continuare prima o dopo.':'Senza reference genera dal testo. Reference: @Image1, @Video1, @Audio1, numerate separatamente per tipo.','dap-field-hint'));
   if(f.key==='seedance')body.append(el('div',m.engine==='frames'?'Usa un First frame, un Last frame o entrambi. Sono accettate soltanto immagini.':'Usa immagini o video come reference. In Edit la durata segue il video sorgente.','dap-field-hint'));
   details.append(body);row.append(toggle,details);wrap.append(row);return wrap;
@@ -229,6 +230,15 @@ export class PlatformUI {
   }else{
    card.classList.add('pending');const logo=el('video','','dap-loading-logo');logo.src=this.bridge.loadingLogo();logo.muted=true;logo.loop=true;logo.autoplay=true;logo.playsInline=true;logo.setAttribute('aria-label','Generazione in corso');
    const track=el('div','','dap-progress-track dap-card-progress');track.append(el('i'));const error=el('div','','dap-error-content');error.append(el('span','ERRORE'),el('p',job.error||''));card.append(logo,track,error);
+   if(job.kind==='image'){
+    const retry=btn('Riprova download',async()=>{
+     const state=this.downloadRetries?.get(job.id);if(!state||state.busy)return;
+     state.busy=true;retry.disabled=true;
+     try{await this.bridge.request('/retry-image-download',{ticket:state.ticket},AbortSignal.timeout(6000));}
+     catch(e){state.busy=false;this.note(e.message,true);}
+    },'dap-download-retry','Riprova solo il download senza una nuova generazione');
+    retry.hidden=true;card.append(retry);
+   }
   }
   const footer=el('footer','','dap-card-footer'),caption=el('span',title+(job.index!==undefined?' / '+(job.index+1):'')+(file?' - '+savedFilename(job,index):''),'dap-result-name');caption.title=caption.textContent;
   footer.append(caption);if(!file)footer.append(el('span','','dap-job-state'));footer.append(el('span',[job.project,job.scene].filter(Boolean).join(' / '),'dap-card-tags'),el('span','','dap-elapsed'));card.append(footer);
@@ -240,7 +250,14 @@ export class PlatformUI {
   this.updateProgress();let expired=false;
   for(const job of this.allResults())for(const card of this.cards.get(job.id)||[]){
    const p=this.jobProgress(job),bar=card.querySelector('.dap-card-progress>i');if(bar){bar.style.width=p.percent+'%';bar.parentElement.classList.toggle('indeterminate',!!p.indeterminate);bar.parentElement.title=p.label;}
-   const status=card.querySelector('.dap-job-state');if(status)status.textContent=job.status==='repairing'?(job.repairStage||'Correzione scatti'):({submitting:'Invio',queued:'In attesa',running:'Elaborazione in Comfy',stopping:'Interruzione in corso',failed:'Errore',cancelled:'Interrotta',missing:'Output assente'})[job.status]||job.status;
+   const retry=card.querySelector('.dap-download-retry'),state=this.downloadRetries?.get(job.id);
+   if(retry){
+    const left=state?Math.ceil((state.until-Date.now())/1000):0;
+    retry.hidden=job.phase!=='waiting'||job.status!=='running'||left<=0;
+    if(!retry.hidden){retry.disabled=!!state.busy;retry.textContent='Riprova solo il download · '+left+'s';}
+    else if(state)this.downloadRetries.delete(job.id);
+   }
+   const status=card.querySelector('.dap-job-state');if(status)status.textContent=jobLabel(job);
    card.classList.toggle('stopped',terminal.has(job.status));card.classList.toggle('failed',['failed','missing'].includes(job.status));
    const elapsed=card.querySelector('.dap-elapsed'),seconds=job.started?Math.max(0,Math.floor(((job.finished||Date.now())-job.started)/1000)):null;elapsed.textContent=job.study?'LAYOUT':seconds!==null?seconds+'s'+(!terminal.has(job.status)&&p.expected?'/~'+Math.round(p.expected)+'s':''):'';
    const error=card.querySelector('.dap-error-content p');if(error)error.textContent=job.error||'';
@@ -298,7 +315,7 @@ export class PlatformUI {
   const samples=this.allResults().filter(j=>j.family===job.family&&j.status==='completed'&&j.finished>j.started&&!j.study).slice(0,8).map(j=>(j.finished-j.started)/1000);
   if(!samples.length)return {percent:15,indeterminate:true,label:'Tempo trascorso · stima disponibile dopo le prime generazioni',remaining:null};
   const expected=samples.reduce((a,b)=>a+b,0)/samples.length,elapsed=(Date.now()-job.started)/1000;
-  return {expected,percent:Math.min(94,100*elapsed/expected),remaining:Math.max(0,Math.round(expected-elapsed)),label:elapsed<expected?'~'+Math.round(expected-elapsed)+'s rimanenti · stima':'Finalizzazione · stima superata'};
+  return {expected,percent:Math.min(94,100*elapsed/expected),remaining:elapsed>=expected?null:Math.round(expected-elapsed),label:elapsed<expected?'~'+Math.round(expected-elapsed)+'s rimanenti · stima':'Stima superata'};
  }
  updateProgress(){
   if(!this.totalProgress)return;const jobs=this.state.results.filter(j=>!terminal.has(j.status)),ids=new Set(jobs.map(j=>j.batch));const batch=this.state.results.filter(j=>ids.has(j.batch));
@@ -357,6 +374,14 @@ export class PlatformUI {
  event(name,d){
   if(name==='dogma_video_repair'){const job=this.state.results.find(j=>j.id===d?.job_id);if(job&&!terminal.has(job.status)){job.status='repairing';job.repairProgress=d.value;job.repairStage=d.stage;this.save();this.updateCards();}return;}
   if(!d?.prompt_id)return;const jobs=this.state.results.filter(j=>j.promptId===d.prompt_id);if(!jobs.length){this.pendingEvents ||= [];if(this.busy&&this.pendingEvents.length<200)this.pendingEvents.push([name,d]);return;}
+  if(name==='dogma_image_download'&&d.stage==='waiting'&&d.ticket){
+   const job=jobs.find(j=>j.generator===String(d.node));
+   if(job&&!terminal.has(job.status)){
+    this.downloadRetries ||= new Map();
+    this.downloadRetries.set(job.id,{ticket:d.ticket,until:Date.now()+d.seconds*1000});
+   }
+  }
+  trackPhase(jobs,name,d);
   if(name==='progress_state'){for(const [id,n] of Object.entries(d.nodes||{})){const j=jobs.find(x=>x.generator===String(id));if(j&&!terminal.has(j.status)&&j.status!=='repairing'){if(n.state==='running'&&j.status!=='stopping')j.status='running';if(n.max>0&&n.value>0)j.progress=n.value/n.max;}}}
   if(name==='progress'){const j=jobs.find(x=>x.generator===String(d.node));if(j&&d.max>0&&!terminal.has(j.status)&&j.status!=='repairing'){j.progress=d.value/d.max;if(j.status!=='stopping')j.status='running';}}
   if(name==='executing'&&d.node){const j=jobs.find(x=>x.generator===String(d.node));if(j&&!terminal.has(j.status)&&j.status!=='repairing'&&j.status!=='stopping')j.status='running';}

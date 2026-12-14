@@ -221,3 +221,7 @@
 .dap-viewer-nav.previous{left:18px}.dap-viewer-nav.next{right:18px}
 .dap-viewer-nav.next>.dap-icon{transform:rotate(180deg)}
 .dap-viewer-nav>.dap-icon{width:20px;height:20px}
+
+.dap-card .dap-download-retry[hidden]{display:none}
+.dap-card .dap-download-retry:not([hidden]){display:block;position:absolute;z-index:4;bottom:15%;left:50%;transform:translateX(-50%);background:#151515;color:#eee;border:1px solid #666;padding:7px 12px;border-radius:20px;white-space:nowrap;cursor:pointer;font:12px Arial,sans-serif}
+.dap-card .dap-download-retry:hover{border-color:#ff712d}

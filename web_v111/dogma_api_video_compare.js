@@ -2,7 +2,8 @@
 export function restoreVideoReference(job,prompt){
  if(job.kind!=='video'||job.baseReference?.kind==='video')return false;
  const node=prompt?.[job.generator],inputs=node?.inputs||{};
- const link=node?.class_type==='HappyWanVideoEditApi'?inputs['model.video']:
+ const link=node?.class_type==='Flux31ReferenceToVideoNode'?inputs['videos.video_1']:
+  node?.class_type==='HappyWanVideoEditApi'?inputs['model.video']:
   node?.class_type==='ByteDance2ReferenceNodeV2'&&inputs['model.task_type']==='edit'?inputs['model.reference_videos.video_1']:null;
  const loader=Array.isArray(link)?prompt?.[link[0]]:null;
  if(loader?.class_type!=='LoadVideo'||typeof loader.inputs?.file!=='string')return false;
