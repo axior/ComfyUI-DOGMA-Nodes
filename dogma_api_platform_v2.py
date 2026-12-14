@@ -72,7 +72,7 @@ def _record(metadata, files, kind):
             target=root/file.get('subfolder','')
             (target/(identifier+'.dogma.json')).write_text(json.dumps({**data,'dogma_schema':3},ensure_ascii=False,indent=2),encoding='utf8')
     data['exported'] = exported
-    if warning:data['warning'] = warning
+    if warning:data['warning'] = (data.get('warning','')+' '+warning).strip()
     path = _library() / (identifier+'.json')
     temporary = path.with_suffix('.tmp')
     with _LOCK:
@@ -259,52 +259,108 @@ class DOGMAAPIImageOutputV2:
         return {'ui':{'images':files,'dogma_records':[record]},'result':()}
 
 
-def _without_audio(path):
-    """Stream copy without audio. Replace only after verifying packets and timing."""
+def _video_signature(path):
+    """Check every compressed video packet and exact presentation/decode times."""
     import av
-    import hashlib
-    import tempfile
-    def signature():
-        return hashlib.sha256(), []
-    def add(state, packet):
-        state[0].update(bytes(packet))
-        state[1].append((packet.pts*packet.time_base if packet.pts is not None else None,
-                         packet.duration*packet.time_base if packet.duration else 0))
-    temp = None
+    with av.open(str(path)) as clip:
+        if len(clip.streams.video) != 1:
+            raise ValueError('Expected one video stream')
+        stream = clip.streams.video[0]
+        digest = hashlib.sha256()
+        samples = []
+        for packet in clip.demux(stream):
+            if not packet.size:
+                continue
+            digest.update(bytes(packet))
+            tb = packet.time_base
+            samples.append((packet.size, packet.pts*tb if packet.pts is not None else None,
+                            packet.dts*tb if packet.dts is not None else None, (packet.duration or 0)*tb))
+        if not samples:
+            raise ValueError('Empty video stream')
+        signature = (stream.codec_context.name, stream.width, stream.height, digest.digest(), samples)
+        return bool(clip.streams.audio), signature, stream.time_base.denominator
+
+
+def _mute_ffmpeg(src, dst, timescale):
+    import imageio_ffmpeg
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-v', 'error', '-nostdin', '-y',
+                    '-i', str(src), '-map', '0:v:0', '-c:v', 'copy', '-an',
+                    '-map_metadata', '0', '-movflags', '+faststart+use_metadata_tags',
+                    '-movie_timescale', str(timescale), '-video_track_timescale', str(timescale),
+                    str(dst)], stdin=subprocess.DEVNULL, capture_output=True, timeout=90,
+                   creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), check=True)
+
+
+def _mute_av(src, dst, timescale):
+    import av
+    options = {'movflags': '+faststart+use_metadata_tags', 'movie_timescale': str(timescale),
+               'video_track_timescale': str(timescale)}
+    with av.open(str(src)) as clip, av.open(str(dst), 'w', format='mp4', options=options) as dest:
+        dest.metadata.update(clip.metadata)
+        video = clip.streams.video[0]
+        stream = dest.add_stream_from_template(video)
+        stream.time_base = video.time_base
+        for packet in clip.demux(video):
+            if packet.size:
+                packet.stream = stream
+                dest.mux(packet)
+
+
+def _audio_error(stage, exc):
+    import logging
+    code = getattr(exc, 'winerror', None) or getattr(exc, 'errno', None) or getattr(exc, 'returncode', None)
+    reason = f'{stage} {type(exc).__name__}' + (f' ({code})' if code is not None else '')
+    logging.getLogger(__name__).warning('DOGMA FLUX audio output: %s', reason)
+    return reason
+
+
+def _silent_candidate(original, data):
     try:
-        with av.open(str(path)) as clip:
-            if not clip.streams.audio:
+        has_audio, before, timescale = _video_signature(original)
+    except Exception as exc:
+        reason = _audio_error('input', exc)
+    else:
+        if not has_audio:
+            return original
+        for label, remux in [('FFmpeg', _mute_ffmpeg), ('PyAV', _mute_av)]:
+            candidate = original.with_name(label+'.mp4')
+            try:
+                remux(original, candidate, timescale)
+                audio, after, _ = _video_signature(candidate)
+                if audio or before != after:
+                    raise ValueError('Video stream or timing mismatch')
+                return candidate
+            except Exception as exc:
+                reason = _audio_error(label, exc)
+    # Keep the paid result even if the local tools could not verify a silent copy.
+    data['warning'] = f'Rimozione audio non verificata ({reason}). File originale conservato.'
+    return original
+
+
+def _save_flux_silent(video, target, options, data):
+    """Keep the original private. Write the reserved path once, without renaming over a reader."""
+    import tempfile
+    try:
+        scratch = tempfile.TemporaryDirectory(prefix='dogma-flux-', ignore_cleanup_errors=True)
+    except OSError as exc:
+        reason = _audio_error('temp', exc)
+        video.save_to(str(target), **options)
+        data['warning'] = f'Rimozione audio non eseguita ({reason}). File originale conservato.'
+        return
+    with scratch as folder:
+        original = Path(folder)/'input.mp4'
+        video.save_to(str(original), **options)
+        ready = _silent_candidate(original, data)
+        for delay in (0, .05, .15, .35, .75):
+            if delay:
+                time.sleep(delay)
+            try:
+                shutil.copyfile(ready, target)
                 return
-            video = clip.streams.video[0]
-            before = signature()
-            fd, name = tempfile.mkstemp(prefix='.dogma-noaudio-', suffix='.mp4', dir=path.parent)
-            os.close(fd)
-            temp = Path(name)
-            options = {'movflags': '+faststart+use_metadata_tags',
-                       'movie_timescale': str(video.time_base.denominator),
-                       'video_track_timescale': str(video.time_base.denominator)}
-            with av.open(str(temp), 'w', format='mp4', options=options) as dest:
-                dest.metadata.update(clip.metadata)
-                stream = dest.add_stream_from_template(video)
-                stream.time_base = video.time_base
-                for packet in clip.demux(video):
-                    if packet.size and packet.dts is not None:
-                        add(before, packet)
-                        packet.stream = stream
-                        dest.mux(packet)
-        after = signature()
-        with av.open(str(temp)) as check:
-            if check.streams.audio or len(check.streams.video) != 1:
-                raise ValueError('Tracce inattese nel video senza audio.')
-            for packet in check.demux(check.streams.video[0]):
-                if packet.size and packet.dts is not None:
-                    add(after, packet)
-        if not after[1] or before[0].digest()!=after[0].digest() or before[1]!=after[1]:
-            raise ValueError('Verifica dati video e tempi non riuscita.')
-        temp.replace(path)
-    finally:
-        if temp is not None:
-            temp.unlink(missing_ok=True)
+            except PermissionError as exc:
+                if delay == .75:
+                    _audio_error('output', exc)
+                    raise
 
 
 class DOGMAAPIVideoOutputV2:
@@ -343,18 +399,17 @@ class DOGMAAPIVideoOutputV2:
                     break
                 except FileExistsError:counter+=1
         saved_metadata=None if args.disable_metadata else {**(extra_pnginfo or {}),'prompt':prompt}
+        flux = data.get('family') == 'fluxvideo'
         try:
-            video.save_to(str(source),format=Types.VideoContainer('mp4'),codec=Types.VideoCodec('auto'),metadata=saved_metadata)
+            options = dict(format=Types.VideoContainer('mp4'),codec=Types.VideoCodec('auto'),metadata=saved_metadata)
+            if flux and data.get('outputAudio') is False:
+                _save_flux_silent(video, source, options, data)
+            else:
+                video.save_to(str(source), **options)
         except BaseException:
             source.unlink(missing_ok=True)
             raise
         files=[{'filename':filename,'subfolder':subfolder,'type':'output','format':'video/mp4'}]
-        flux = data.get('family') == 'fluxvideo'
-        if flux and data.get('outputAudio') is False:
-            try:
-                _without_audio(source)
-            except Exception:
-                data['warning'] = 'Rimozione audio non riuscita. Originale conservato con la sua traccia audio.'
         if data.get('videoRepair'):
             files[0]['variant']='original'
             try:
