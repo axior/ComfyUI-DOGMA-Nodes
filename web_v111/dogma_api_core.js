@@ -93,6 +93,15 @@ export function mediaKind(file){
  if(/\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(file.name||''))return 'video';if(/\.(mp3|wav|flac|ogg|m4a|aac)$/i.test(file.name||''))return 'audio';return null;
 }
 function dimensionError(f,fields,message){return Object.assign(new Error(`${f.name}: ${message}`),{family:f.key,fields});}
+const presetSize=label=>String(label).match(/(\d+)\s*[x×]\s*(\d+)/i);
+function seedreamMaxPixels(is55,proFlash,presets,widthSpec){
+ if(!is55)return proFlash?4624220:16777216;
+ // Early 5.5 nodes exposed a 2K catalogue and a narrower Custom range.
+ // New nodes include the full 3840 × 2160 area in their own preset list.
+ const has4K=presets?.some(label=>/\(4K\)/i.test(label));
+ const maxWidth=widthSpec?.[1]?.max;
+ return has4K||maxWidth>=11520||(!presets?.length&&maxWidth!==8594)?8294400:4624220;
+}
 function validateDimensions(f,p,specFor){
  if(f.key==='nano'&&Object.hasOwn(p,'thinking_level')){
   if(p.resolution!=='custom')return;
@@ -103,25 +112,33 @@ function validateDimensions(f,p,specFor){
   return;
  }
  const seedream=f.key==='seedream',model=String(p.model||'').toLowerCase();
- const modern=seedream&&(/5[.-]5/.test(model)||/5[.-]0.*(?:pro|flash)/.test(model));
- const preset=seedream&&p['model.size_preset']&&p['model.size_preset']!=='Custom';
+ const is55=seedream&&/5[.-]5/.test(model),proFlash=seedream&&/5[.-]0.*(?:pro|flash)/.test(model);
+ const label=p['model.size_preset'],preset=seedream&&label&&label!=='Custom';
+ const presets=seedream?choicesFor(specFor?.(f,'model.size_preset')):null;
+ if(preset&&presets?.length){
+  if(!presets.includes(label))throw dimensionError(f,['model.size_preset'],p.model+' non offre '+label+' in questa versione di ComfyUI. Scegli un altro preset o aggiorna ComfyUI.');
+  // The selected native preset takes precedence over saved Custom values.
+  return;
+ }
  if(!preset)for(const [k,v] of Object.entries(p))if(/(?:width|height)$/.test(k)){
   const info=specFor?.(f,k)?.[1]||{},n=Number(v);
-  const min=info.min??(seedream&&!/5[.-]5/.test(model)?1024:f.key==='gpt'?480:240);
-  const max=info.max??(seedream?(/5[.-]5/.test(model)?8594:modern?4514:k.endsWith('width')?6240:4992):f.key==='gpt'?3840:8594);
+  const min=info.min??(seedream&&!is55?1024:f.key==='gpt'?480:240);
+  const max=info.max??(seedream?(is55?11520:proFlash?4514:k.endsWith('width')?6240:4992):f.key==='gpt'?3840:8594);
   // Seedream's step=2 is a widget increment, not a server-side divisibility rule.
   const step=seedream?1:f.key==='gpt'?16:2,label=k.split('.').at(-1).toUpperCase();
   if(!Number.isInteger(n)||n<min||n>max||n%step)throw dimensionError(f,[k],`${label} = ${v}. Inserisci un intero da ${min} a ${max}${step>1?`, multiplo di ${step}`:''}.`);
  }
  if(!seedream)return;
- const match=preset&&String(p['model.size_preset']).match(/(\d+)\s*[x×]\s*(\d+)/i);
+ const match=preset&&presetSize(label);
  // Presets retain native precedence over the unused Custom width and height.
  const w=Number(match?match[1]:p['model.width']),h=Number(match?match[2]:p['model.height']);
  if(preset&&!match)return;
  const fields=preset?['model.size_preset']:['model.width','model.height'];
- const pixels=w*h,min=modern||/4[.-]0/.test(model)?921600:3686400,max=modern?4624220:16777216;
+ const pixels=w*h,min=is55||proFlash||/4[.-]0/.test(model)?921600:3686400;
+ const max=seedreamMaxPixels(is55,proFlash,presets,specFor?.(f,'model.width'));
+ if(!Number.isInteger(w)||!Number.isInteger(h))throw dimensionError(f,fields,'Inserisci WIDTH e HEIGHT.');
  if(pixels<min||pixels>max)throw dimensionError(f,fields,`${p.model}: ${w} × ${h} = ${(pixels/1e6).toFixed(2)} MP. Il modello richiede da ${(min/1e6).toFixed(2)} a ${(max/1e6).toFixed(2)} MP. Correggi ${preset?'SIZE PRESET':'WIDTH / HEIGHT'} e premi Run.`);
- if(/5[.-]5/.test(model)&&(w/h<1/16||w/h>16))throw dimensionError(f,fields,`${w} × ${h}: rapporto consentito da 1:16 a 16:1. Correggi ${preset?'SIZE PRESET':'WIDTH / HEIGHT'} e premi Run.`);
+ if(is55&&(w/h<1/16||w/h>16))throw dimensionError(f,fields,`${w} × ${h}: rapporto consentito da 1:16 a 16:1. Correggi ${preset?'SIZE PRESET':'WIDTH / HEIGHT'} e premi Run.`);
 }
 export function validateState(s,specFor){
  if(!s.prompts[s.mode]?.trim())throw new Error('Scrivi un prompt.');
@@ -187,6 +204,17 @@ export function compileBatch(s,jobs,baseSeed,specFor){
  if(s.mode==='image'&&s.models.nano?.enabled&&s.models.nano.engine!=='nano3'&&images.length){nanoBatch=images[0].link;images.slice(1).forEach((img,i)=>{const id=String(9800+i);output[id]={class_type:'ImageBatch',inputs:{image1:nanoBatch,image2:img.link}};nanoBatch=[id,0];});}
  jobs.forEach((job,i)=>{
   const f=ALL_FAMILIES.find(f=>f.key===job.family),m=s.models[f.key],inputs=copy(modelParameters(s,f));
+  if(f.key==='seedream'&&inputs['model.size_preset']&&inputs['model.size_preset']!=='Custom'){
+   // Comfy validates the two INT sockets even when a preset overrides them.
+   // Only change the request copy so the user's Custom size survives a switch.
+   const dims=presetSize(inputs['model.size_preset']);
+   const names=['model.width','model.height'];
+   const info=names.map(name=>specFor?.(f,name)?.[1]||{});
+   // Some native presets include a side outside the Custom slider range.
+   // In that case the sockets take defaults; the preset still sets API size.
+   const fits=dims&&info.every((s,i)=>+dims[i+1]>=(s.min??1024)&&+dims[i+1]<=(s.max??4514));
+   names.forEach((name,i)=>{inputs[name]=fits?Number(dims[i+1]):(info[i].default??2048);});
+  }
   for(const k of Object.keys(inputs))if(k.startsWith('control_after_generate')||k==='n')delete inputs[k];
   const seed=(Number(baseSeed)+i)%2147483647;inputs[['seedream','happywan'].includes(f.key)?'model.seed':'seed']=seed;
   const prompt=s.prompts[s.mode];inputs[s.mode==='video'&&f.key!=='fluxvideo'?'model.prompt':'prompt']=prompt;

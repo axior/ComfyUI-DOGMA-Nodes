@@ -1,8 +1,8 @@
 import {restoreVideoReference,videoSource,hoverVideoCompare} from './dogma_api_video_compare.js?v=1.0.69';
 import {reconcileJob,trackPhase,jobLabel} from './dogma_api_execution.js?v=1.0.69';
-import {ALL_FAMILIES,copy,families,orderedFamilies,plannedJobs,compileBatch,validateState,titleParts,todayCode,filterResults,migrateState,activeReferences,visibleReferences,choicesFor,sortedChoices,safeName,orderResults,savedFilename,preparedMask,mediaKind,videoEngine,modelParameters,parameterKey,NANO_MODELS,selectNanoModel} from './dogma_api_core.js?v=1.0.69';
+import {ALL_FAMILIES,copy,families,orderedFamilies,plannedJobs,compileBatch,validateState,titleParts,todayCode,filterResults,migrateState,activeReferences,visibleReferences,choicesFor,sortedChoices,safeName,orderResults,savedFilename,preparedMask,mediaKind,videoEngine,modelParameters,parameterKey,NANO_MODELS,selectNanoModel} from './dogma_api_core.js?v=1.0.71';
 import {icon} from './dogma_api_icons.js?v=1.0.57';
-import {hoverCompare,openViewer} from './dogma_api_viewer.js?v=1.0.69';
+import {hoverCompare,openViewer} from './dogma_api_viewer.js?v=1.0.71';
 import {referenceReorder,reorderReferences} from './dogma_api_reference_order.js?v=1.0.67';
 import {modelReorder} from './dogma_api_model_order.js?v=1.0.61';
 import {referenceEditor} from './dogma_api_reference_editor.js?v=1.0.57';
@@ -170,6 +170,11 @@ export class PlatformUI {
   if(f.key==='happywan'&&videoEngine(this.state)!=='frames')this.field(body,'TASK',m.task||'reference',v=>{m.task=v;this.save();this.renderControls();this.refreshPrices();},{choices:['reference','edit','extend']});
   if(f.key==='nano')this.field(body,'MODEL',m.engine==='nano3'?NANO_MODELS[0]:m.parameters.model,v=>{selectNanoModel(this.state,v);this.bridge.changeModel?.(this.state,f);this.save();this.renderControls();this.refreshPrices();this.recheckValidation();},{choices:NANO_MODELS});
   const values=modelParameters(this.state,f);
+  const customRows=[];
+  const syncCustomRows=()=>{
+   const preset=values['model.size_preset'];
+   for(const row of customRows)row.style.display=preset&&preset!=='Custom'?'none':'';
+  };
   const nativeSpecs=this.bridge.parameterSpecs?.(this.state,f);const entries=nativeSpecs&&Object.keys(nativeSpecs).length?Object.keys(nativeSpecs).map(key=>[key,values[key]??nativeSpecs[key][1]?.default??choicesFor(nativeSpecs[key])?.[0]??'']):Object.entries(values);
   for(const [key,value] of entries){
    if(f.key==='nano'&&key==='model')continue;
@@ -181,8 +186,15 @@ export class PlatformUI {
    const spec=this.bridge.inputSpec?.(this.state,f,key);
    if(spec){const info=spec[1]||{};if(Array.isArray(spec[0]))opts.choices=spec[0];else if(choicesFor(spec))opts.choices=choicesFor(spec);if(info.min!==undefined)opts.min=info.min;if(info.max!==undefined)opts.max=info.max;if(info.step!==undefined)opts.step=info.step;}
    if(opts.choices){opts.choices=sortedChoices(key,opts.choices);delete opts.readonly;}
-   this.field(body,displayName(key),value,v=>{values[key]=typeof value==='boolean'?v:typeof value==='number'?Number(v):v;if(key==='model'||spec?.[0]==='COMFY_DYNAMICCOMBO_V3'){this.bridge.changeModel?.(this.state,f);this.renderControls();}this.save();this.refreshPrices();this.recheckValidation();},opts);
+   const control=this.field(body,displayName(key),value,v=>{
+    values[key]=typeof value==='boolean'?v:typeof value==='number'?Number(v):v;
+    if(key==='model.size_preset')syncCustomRows();
+    if(key==='model'||spec?.[0]==='COMFY_DYNAMICCOMBO_V3'){this.bridge.changeModel?.(this.state,f);this.renderControls();}
+    this.save();this.refreshPrices();this.recheckValidation();
+   },opts);
+   if(f.key==='seedream'&&(key==='model.width'||key==='model.height'))customRows.push(control.closest('.dap-field'));
   }
+  syncCustomRows();
   if(values.system_prompt!==undefined){const advanced=el('details','','dap-advanced');advanced.append(el('summary','SYSTEM PROMPT'));const text=el('textarea');text.value=values.system_prompt;text.setAttribute('aria-label',f.name+' system prompt');text.oninput=()=>{values.system_prompt=text.value;this.save();};advanced.append(text);body.append(advanced);}
   if(f.key==='fluxvideo'){
    this.field(body,'AUDIO OUTPUT',m.outputAudio!==false,v=>{m.outputAudio=v;this.save();},{type:'checkbox'});
