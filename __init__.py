@@ -255,3 +255,18 @@ try:
     del _FIX158, _FIX158_NAMES
 except Exception as _fix158_error:
     print("[DOGMA Seedance fix] Unavailable; previous DOGMA nodes preserved:", _fix158_error)
+
+
+# DOGMA SR11 | integrated in DOGMA Nodes
+try:
+    from .dogma_sr11 import (
+        NODE_CLASS_MAPPINGS as _sr11_classes,
+        NODE_DISPLAY_NAME_MAPPINGS as _sr11_names,
+    )
+    if set(_sr11_classes).intersection(NODE_CLASS_MAPPINGS):
+        raise RuntimeError("SR11 class ID collision")
+    NODE_CLASS_MAPPINGS.update(_sr11_classes)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_sr11_names)
+    del _sr11_classes, _sr11_names
+except Exception as _sr11_error:
+    print("[DOGMA SR11] Unable to load SR11. Existing nodes preserved.", _sr11_error)

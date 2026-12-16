@@ -1,0 +1,2054 @@
+{
+  "34": {
+    "class_type": "ImageBlur",
+    "inputs": {
+      "image": [
+        "1",
+        0
+      ],
+      "blur_radius": 4,
+      "sigma": 1.8
+    }
+  },
+  "35": {
+    "class_type": "cv2_absdiff",
+    "inputs": {
+      "src1": [
+        "1",
+        0
+      ],
+      "src2": [
+        "34",
+        0
+      ]
+    }
+  },
+  "36": {
+    "class_type": "ImageToMask",
+    "inputs": {
+      "image": [
+        "35",
+        0
+      ],
+      "channel": "green"
+    }
+  },
+  "37": {
+    "class_type": "ThresholdMask",
+    "inputs": {
+      "mask": [
+        "36",
+        0
+      ],
+      "value": 0.062
+    }
+  },
+  "38": {
+    "class_type": "MaskBoundingBox+",
+    "inputs": {
+      "mask": [
+        "37",
+        0
+      ],
+      "padding": 28,
+      "blur": 0,
+      "image_optional": [
+        "1",
+        0
+      ]
+    }
+  },
+  "2": {
+    "class_type": "SplitImageToTileList",
+    "inputs": {
+      "image": [
+        "38",
+        1
+      ],
+      "tile_width": 480,
+      "tile_height": 480,
+      "overlap": 120
+    }
+  },
+  "3": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "ideogram_4.6_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "4": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_8b_int8_convrot.safetensors",
+      "type": "ideogram4",
+      "device": "default"
+    }
+  },
+  "5": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "flux2-vae.safetensors"
+    }
+  },
+  "62": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_8b_int8_convrot.safetensors",
+      "type": "fibo2",
+      "device": "default"
+    }
+  },
+  "63": {
+    "class_type": "TextGenerateV2",
+    "inputs": {
+      "clip": [
+        "62",
+        0
+      ],
+      "images.image1": [
+        "2",
+        0
+      ],
+      "prompt": "Study this actual image crop. Is there a sloping roof with multiple adjacent rows of baked clay roofing tiles that can be seen from above, covering at least a tenth of the image? A bare brick wall, a chimney, a horizontal wall joint, the dark underside of a cornice and a thin eave seen from below do not qualify. If the roof surface occupies a substantial visible area, reply ROOF. In every other case reply OTHER. Reply with exactly one word.",
+      "max_length": 12,
+      "sampling_mode": "off",
+      "thinking": false,
+      "use_default_template": true,
+      "mtp": "off"
+    }
+  },
+  "64": {
+    "class_type": "StringContains",
+    "inputs": {
+      "string": [
+        "63",
+        0
+      ],
+      "substring": "ROOF",
+      "case_sensitive": false
+    }
+  },
+  "65": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": "{\"instruction_caption\":{\"high_level_instruction\":\"Restore this photograph to the fine optical detail of a high resolution medium format film scan. Everything is in clear and precise focus, including all the surfaces in the shade and at the edges.\",\"content_change_instructions\":[],\"content_that_stay_the_same\":[{\"type\":\"obj\",\"desc\":\"Preserve the exact layout, fine lines, spatial relationships, shapes, textures, material identity, and count of every existing feature. Follow every existing edge of the reference. If a region is empty leave it completely empty and smooth. Do not introduce any new content.\"}],\"style_change_instructions\":[{\"type\":\"style\",\"desc\":\"A faithful photographic record of a 19th-century northern Italian rural building. Recreate lifelike material texture with the understated detail of a medium format negative. Resolve the porous surfaces of weathered clay, matte iron, old wood, tiny inclusions in lime plaster and nearly flush grey mortar where present. Keep the existing rows, and each joint individually distinct, with precise contact shadows. Natural low relief. Preserve the existing wear and gentle transitions, avoid highlights or exaggerated contrast.\"}],\"style_that_stay_the_same\":[{\"type\":\"style\",\"desc\":\"Keep original muted colors, neutral daylight, black levels, light direction and the precise shape and density of shadows.\"}]}}"
+    }
+  },
+  "66": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": "{\"instruction_caption\":{\"high_level_instruction\":\"Restore this photograph to the fine optical detail of a high resolution medium format film scan. Everything is in clear and precise focus, including all the surfaces in the shade and at the edges.\",\"content_change_instructions\":[],\"content_that_stay_the_same\":[{\"type\":\"obj\",\"desc\":\"Preserve the exact layout, fine lines, spatial relationships, shapes, textures, material identity, and count of every existing feature. Follow every existing edge of the reference. If a region is empty leave it completely empty and smooth. Do not introduce any new content.\"}],\"style_change_instructions\":[{\"type\":\"style\",\"desc\":\"A faithful photographic record of a 19th-century northern Italian rural building. Recreate lifelike material texture with the understated detail of a medium format negative. Resolve the porous surfaces of weathered clay, thin rounded overlapping profiles, matte iron, old wood, tiny inclusions in lime plaster and nearly flush grey mortar where present. Keep the existing rows, each overlap and each joint individually distinct, with precise contact shadows. Natural low relief. Preserve the existing wear and gentle transitions, avoid highlights or exaggerated contrast.\"}],\"style_that_stay_the_same\":[{\"type\":\"style\",\"desc\":\"Keep original muted colors, neutral daylight, black levels, light direction and the precise shape and density of shadows.\"}]}}"
+    }
+  },
+  "67": {
+    "class_type": "ComfySwitchNode",
+    "inputs": {
+      "switch": [
+        "64",
+        0
+      ],
+      "on_false": [
+        "65",
+        0
+      ],
+      "on_true": [
+        "66",
+        0
+      ]
+    }
+  },
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "4",
+        0
+      ],
+      "text": [
+        "67",
+        0
+      ]
+    }
+  },
+  "39": {
+    "class_type": "LayerColor: Gamma",
+    "inputs": {
+      "image": [
+        "2",
+        0
+      ],
+      "gamma": 0.66
+    }
+  },
+  "53": {
+    "class_type": "ImageSharpen",
+    "inputs": {
+      "image": [
+        "39",
+        0
+      ],
+      "sharpen_radius": 1,
+      "sigma": 0.95,
+      "alpha": 0.6
+    }
+  },
+  "7": {
+    "class_type": "ReferenceMultiLatent",
+    "inputs": {
+      "positive": [
+        "6",
+        0
+      ],
+      "vae": [
+        "5",
+        0
+      ],
+      "resolution": "keep resolution",
+      "images.image0": [
+        "53",
+        0
+      ]
+    }
+  },
+  "8": {
+    "class_type": "BasicGuider",
+    "inputs": {
+      "model": [
+        "3",
+        0
+      ],
+      "conditioning": [
+        "7",
+        0
+      ]
+    }
+  },
+  "9": {
+    "class_type": "RandomNoise",
+    "inputs": {
+      "noise_seed": 946211
+    }
+  },
+  "10": {
+    "class_type": "Ideogram4Scheduler",
+    "inputs": {
+      "steps": 12,
+      "width": 1920,
+      "height": 1920,
+      "mu": 1.25,
+      "std": 2.25,
+      "alpha": 0.25
+    }
+  },
+  "11": {
+    "class_type": "EmptyFlux2LatentImage",
+    "inputs": {
+      "width": 1920,
+      "height": 1920,
+      "batch_size": 1
+    }
+  },
+  "12": {
+    "class_type": "KSamplerSelect",
+    "inputs": {
+      "sampler_name": "euler"
+    }
+  },
+  "13": {
+    "class_type": "SamplerCustomAdvanced",
+    "inputs": {
+      "noise": [
+        "9",
+        0
+      ],
+      "guider": [
+        "8",
+        0
+      ],
+      "sampler": [
+        "12",
+        0
+      ],
+      "sigmas": [
+        "10",
+        0
+      ],
+      "latent_image": [
+        "11",
+        0
+      ]
+    }
+  },
+  "14": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "13",
+        0
+      ],
+      "vae": [
+        "5",
+        0
+      ]
+    }
+  },
+  "15": {
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": [
+        "2",
+        0
+      ],
+      "upscale_method": "bicubic",
+      "width": 1920,
+      "height": 1920,
+      "crop": "disabled"
+    }
+  },
+  "16": {
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": [
+        "14",
+        0
+      ],
+      "upscale_method": "area",
+      "width": 480,
+      "height": 480,
+      "crop": "disabled"
+    }
+  },
+  "17": {
+    "class_type": "CV_OpticalFlowFarneback",
+    "inputs": {
+      "frame_a": [
+        "39",
+        0
+      ],
+      "frame_b": [
+        "16",
+        0
+      ],
+      "pyr_scale": 0.5,
+      "levels": 1,
+      "winsize": 17,
+      "iterations": 2,
+      "poly_n": 5,
+      "poly_sigma": 1.2,
+      "window": "box (faster)"
+    }
+  },
+  "18": {
+    "class_type": "CV_IdentityMap",
+    "inputs": {
+      "image": [
+        "14",
+        0
+      ]
+    }
+  },
+  "19": {
+    "class_type": "CV_FlowMap",
+    "inputs": {
+      "map_x": [
+        "18",
+        0
+      ],
+      "map_y": [
+        "18",
+        1
+      ],
+      "flow": [
+        "17",
+        0
+      ],
+      "scale": 2.88
+    }
+  },
+  "20": {
+    "class_type": "cv2_remap",
+    "inputs": {
+      "src": [
+        "14",
+        0
+      ],
+      "map1": [
+        "19",
+        0
+      ],
+      "map2": [
+        "19",
+        1
+      ],
+      "interpolation": "INTER_CUBIC",
+      "borderMode": "BORDER_REFLECT_101"
+    }
+  },
+  "21": {
+    "class_type": "cv2_medianBlur",
+    "inputs": {
+      "src": [
+        "20",
+        0
+      ],
+      "ksize": 5
+    }
+  },
+  "22": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "image1": [
+        "21",
+        0
+      ],
+      "image2": [
+        "21",
+        0
+      ],
+      "blend_factor": 0.49,
+      "blend_mode": "screen"
+    }
+  },
+  "23": {
+    "class_type": "cv2_min",
+    "inputs": {
+      "src1": [
+        "20",
+        0
+      ],
+      "src2": [
+        "22",
+        0
+      ]
+    }
+  },
+  "24": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "image1": [
+        "20",
+        0
+      ],
+      "image2": [
+        "23",
+        0
+      ],
+      "blend_factor": 0.86,
+      "blend_mode": "normal"
+    }
+  },
+  "25": {
+    "class_type": "NKDFrequencySeparate",
+    "inputs": {
+      "image": [
+        "24",
+        0
+      ],
+      "method": "Gaussian",
+      "radius": 17,
+      "edge_threshold": 0.1,
+      "mode": "Subtract",
+      "detail": "RGB",
+      "linear": false
+    }
+  },
+  "26": {
+    "class_type": "NKDFrequencySeparate",
+    "inputs": {
+      "image": [
+        "15",
+        0
+      ],
+      "method": "Gaussian",
+      "radius": 17,
+      "edge_threshold": 0.1,
+      "mode": "Subtract",
+      "detail": "RGB",
+      "linear": false
+    }
+  },
+  "27": {
+    "class_type": "NKDFrequencyCombine",
+    "inputs": {
+      "high_frequency": [
+        "25",
+        0
+      ],
+      "low_frequency": [
+        "26",
+        1
+      ],
+      "mode": "Subtract",
+      "linear": false,
+      "detail_strength": 0.76,
+      "mask_feather": 0.0
+    }
+  },
+  "28": {
+    "class_type": "DOGMAEvidenceGateV381",
+    "inputs": {
+      "generated": [
+        "27",
+        0
+      ],
+      "source": [
+        "15",
+        0
+      ],
+      "flat_generated_weight": 0.0,
+      "low_threshold": 0.021,
+      "high_threshold": 0.043,
+      "proxy_long_side": 480,
+      "support_grow": 3
+    }
+  },
+  "29": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "image1": [
+        "28",
+        0
+      ],
+      "image2": [
+        "27",
+        0
+      ],
+      "blend_factor": 0.94,
+      "blend_mode": "normal"
+    }
+  },
+  "30": {
+    "class_type": "GetImageSize",
+    "inputs": {
+      "image": [
+        "38",
+        1
+      ]
+    }
+  },
+  "31": {
+    "class_type": "easy mathInt",
+    "inputs": {
+      "a": [
+        "30",
+        0
+      ],
+      "b": 4,
+      "operation": "multiply"
+    }
+  },
+  "32": {
+    "class_type": "easy mathInt",
+    "inputs": {
+      "a": [
+        "30",
+        1
+      ],
+      "b": 4,
+      "operation": "multiply"
+    }
+  },
+  "54": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "image1": [
+        "15",
+        0
+      ],
+      "image2": [
+        "15",
+        0
+      ],
+      "blend_factor": 0.75,
+      "blend_mode": "screen"
+    }
+  },
+  "55": {
+    "class_type": "cv2_min",
+    "inputs": {
+      "src1": [
+        "29",
+        0
+      ],
+      "src2": [
+        "54",
+        0
+      ]
+    }
+  },
+  "56": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "image1": [
+        "29",
+        0
+      ],
+      "image2": [
+        "55",
+        0
+      ],
+      "blend_factor": 0.67,
+      "blend_mode": "normal"
+    }
+  },
+  "33": {
+    "class_type": "ImageMergeTileList",
+    "inputs": {
+      "image_list": [
+        "56",
+        0
+      ],
+      "final_width": [
+        "31",
+        0
+      ],
+      "final_height": [
+        "32",
+        0
+      ],
+      "overlap": 480
+    }
+  },
+  "40": {
+    "class_type": "easy mathInt",
+    "inputs": {
+      "a": [
+        "38",
+        2
+      ],
+      "b": 4,
+      "operation": "multiply"
+    }
+  },
+  "41": {
+    "class_type": "easy mathInt",
+    "inputs": {
+      "a": [
+        "38",
+        3
+      ],
+      "b": 4,
+      "operation": "multiply"
+    }
+  },
+  "42": {
+    "class_type": "ImageScaleBy",
+    "inputs": {
+      "image": [
+        "1",
+        0
+      ],
+      "scale_by": 4.0,
+      "upscale_method": "bicubic"
+    }
+  },
+  "43": {
+    "class_type": "ImageCompositeMasked",
+    "inputs": {
+      "destination": [
+        "42",
+        0
+      ],
+      "source": [
+        "33",
+        0
+      ],
+      "x": [
+        "40",
+        0
+      ],
+      "y": [
+        "41",
+        0
+      ],
+      "resize_source": false
+    }
+  },
+  "60": {
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": [
+        "1",
+        0
+      ],
+      "upscale_method": "area",
+      "width": 16,
+      "height": 16,
+      "crop": "disabled"
+    }
+  },
+  "61": {
+    "class_type": "ImageCrop",
+    "inputs": {
+      "image": [
+        "60",
+        0
+      ],
+      "x": 0,
+      "y": 0,
+      "width": 1,
+      "height": 1
+    }
+  },
+  "59": {
+    "class_type": "GetImageSize",
+    "inputs": {
+      "image": [
+        "1",
+        0
+      ]
+    }
+  },
+  "44": {
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": [
+        "61",
+        0
+      ],
+      "width": [
+        "59",
+        0
+      ],
+      "height": [
+        "59",
+        1
+      ],
+      "upscale_method": "nearest-exact",
+      "crop": "disabled"
+    }
+  },
+  "45": {
+    "class_type": "cv2_absdiff",
+    "inputs": {
+      "src1": [
+        "1",
+        0
+      ],
+      "src2": [
+        "44",
+        0
+      ]
+    }
+  },
+  "46": {
+    "class_type": "ImageToMask",
+    "inputs": {
+      "image": [
+        "45",
+        0
+      ],
+      "channel": "blue"
+    }
+  },
+  "47": {
+    "class_type": "ThresholdMask",
+    "inputs": {
+      "mask": [
+        "46",
+        0
+      ],
+      "value": 0.072
+    }
+  },
+  "48": {
+    "class_type": "GrowMask",
+    "inputs": {
+      "mask": [
+        "47",
+        0
+      ],
+      "expand": 2,
+      "tapered_corners": true
+    }
+  },
+  "57": {
+    "class_type": "CV_FillHoles",
+    "inputs": {
+      "image": [
+        "48",
+        0
+      ]
+    }
+  },
+  "58": {
+    "class_type": "GrowMask",
+    "inputs": {
+      "mask": [
+        "57",
+        0
+      ],
+      "expand": -2,
+      "tapered_corners": true
+    }
+  },
+  "49": {
+    "class_type": "ImpactGaussianBlurMask",
+    "inputs": {
+      "mask": [
+        "58",
+        0
+      ],
+      "kernel_size": 2,
+      "sigma": 0.52
+    }
+  },
+  "50": {
+    "class_type": "ImageScaleBy",
+    "inputs": {
+      "image": [
+        "1",
+        0
+      ],
+      "scale_by": 4.0,
+      "upscale_method": "bilinear"
+    }
+  },
+  "51": {
+    "class_type": "ImageCompositeMasked",
+    "inputs": {
+      "destination": [
+        "50",
+        0
+      ],
+      "source": [
+        "43",
+        0
+      ],
+      "mask": [
+        "49",
+        0
+      ],
+      "x": 0,
+      "y": 0,
+      "resize_source": false
+    }
+  },
+  "52": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "image1": [
+        "51",
+        0
+      ],
+      "image2": [
+        "51",
+        0
+      ],
+      "blend_factor": 0.0,
+      "blend_mode": "normal"
+    }
+  },
+  "68": {
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": [
+        "52",
+        0
+      ],
+      "upscale_method": "area",
+      "width": 2048,
+      "height": 2048,
+      "crop": "disabled"
+    }
+  },
+  "69": {
+    "class_type": "DOGMASR11Intermedio",
+    "inputs": {
+      "image": [
+        "68",
+        0
+      ]
+    }
+  },
+  "134": {
+    "class_type": "ImageBlur",
+    "inputs": {
+      "image": [
+        "69",
+        0
+      ],
+      "blur_radius": 4,
+      "sigma": 1.8
+    }
+  },
+  "135": {
+    "class_type": "cv2_absdiff",
+    "inputs": {
+      "src1": [
+        "69",
+        0
+      ],
+      "src2": [
+        "134",
+        0
+      ]
+    }
+  },
+  "136": {
+    "class_type": "ImageToMask",
+    "inputs": {
+      "image": [
+        "135",
+        0
+      ],
+      "channel": "green"
+    }
+  },
+  "137": {
+    "class_type": "ThresholdMask",
+    "inputs": {
+      "mask": [
+        "136",
+        0
+      ],
+      "value": 0.062
+    }
+  },
+  "138": {
+    "class_type": "MaskBoundingBox+",
+    "inputs": {
+      "mask": [
+        "137",
+        0
+      ],
+      "padding": 28,
+      "blur": 0,
+      "image_optional": [
+        "69",
+        0
+      ]
+    }
+  },
+  "102": {
+    "class_type": "SplitImageToTileList",
+    "inputs": {
+      "image": [
+        "138",
+        1
+      ],
+      "tile_width": 480,
+      "tile_height": 480,
+      "overlap": 120
+    }
+  },
+  "103": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "ideogram_4.6_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "104": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_8b_int8_convrot.safetensors",
+      "type": "ideogram4",
+      "device": "default"
+    }
+  },
+  "105": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "flux2-vae.safetensors"
+    }
+  },
+  "162": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_8b_int8_convrot.safetensors",
+      "type": "fibo2",
+      "device": "default"
+    }
+  },
+  "163": {
+    "class_type": "TextGenerateV2",
+    "inputs": {
+      "clip": [
+        "162",
+        0
+      ],
+      "images.image1": [
+        "102",
+        0
+      ],
+      "prompt": "Study this actual image crop. Is there a sloping roof with multiple adjacent rows of baked clay roofing tiles that can be seen from above, covering at least a tenth of the image? A bare brick wall, a chimney, a horizontal wall joint, the dark underside of a cornice and a thin eave seen from below do not qualify. If the roof surface occupies a substantial visible area, reply ROOF. In every other case reply OTHER. Reply with exactly one word.",
+      "max_length": 12,
+      "sampling_mode": "off",
+      "thinking": false,
+      "use_default_template": true,
+      "mtp": "off"
+    }
+  },
+  "164": {
+    "class_type": "StringContains",
+    "inputs": {
+      "string": [
+        "163",
+        0
+      ],
+      "substring": "ROOF",
+      "case_sensitive": false
+    }
+  },
+  "165": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": "{\"instruction_caption\":{\"high_level_instruction\":\"Restore this photograph to the fine optical detail of a high resolution medium format film scan. Everything is in clear and precise focus, including all the surfaces in the shade and at the edges.\",\"content_change_instructions\":[],\"content_that_stay_the_same\":[{\"type\":\"obj\",\"desc\":\"Preserve the exact layout, fine lines, spatial relationships, shapes, textures, material identity, and count of every existing feature. Follow every existing edge of the reference. If a region is empty leave it completely empty and smooth. Do not introduce any new content.\"}],\"style_change_instructions\":[{\"type\":\"style\",\"desc\":\"A faithful photographic record of a 19th-century northern Italian rural building. Recreate lifelike material texture with the understated detail of a medium format negative. Resolve the porous surfaces of weathered clay, matte iron, old wood, tiny inclusions in lime plaster and nearly flush grey mortar where present. Keep the existing rows, and each joint individually distinct, with precise contact shadows. Natural low relief. Preserve the existing wear and gentle transitions, avoid highlights or exaggerated contrast.\"}],\"style_that_stay_the_same\":[{\"type\":\"style\",\"desc\":\"Keep original muted colors, neutral daylight, black levels, light direction and the precise shape and density of shadows.\"}]}}"
+    }
+  },
+  "166": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": "{\"instruction_caption\":{\"high_level_instruction\":\"Restore this photograph to the fine optical detail of a high resolution medium format film scan. Everything is in clear and precise focus, including all the surfaces in the shade and at the edges.\",\"content_change_instructions\":[],\"content_that_stay_the_same\":[{\"type\":\"obj\",\"desc\":\"Preserve the exact layout, fine lines, spatial relationships, shapes, textures, material identity, and count of every existing feature. Follow every existing edge of the reference. If a region is empty leave it completely empty and smooth. Do not introduce any new content.\"}],\"style_change_instructions\":[{\"type\":\"style\",\"desc\":\"A faithful photographic record of a 19th-century northern Italian rural building. Recreate lifelike material texture with the understated detail of a medium format negative. Resolve the porous surfaces of weathered clay, thin rounded overlapping profiles, matte iron, old wood, tiny inclusions in lime plaster and nearly flush grey mortar where present. Keep the existing rows, each overlap and each joint individually distinct, with precise contact shadows. Natural low relief. Preserve the existing wear and gentle transitions, avoid highlights or exaggerated contrast.\"}],\"style_that_stay_the_same\":[{\"type\":\"style\",\"desc\":\"Keep original muted colors, neutral daylight, black levels, light direction and the precise shape and density of shadows.\"}]}}"
+    }
+  },
+  "167": {
+    "class_type": "ComfySwitchNode",
+    "inputs": {
+      "switch": [
+        "164",
+        0
+      ],
+      "on_false": [
+        "165",
+        0
+      ],
+      "on_true": [
+        "166",
+        0
+      ]
+    }
+  },
+  "106": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "104",
+        0
+      ],
+      "text": [
+        "167",
+        0
+      ]
+    }
+  },
+  "139": {
+    "class_type": "LayerColor: Gamma",
+    "inputs": {
+      "image": [
+        "102",
+        0
+      ],
+      "gamma": 0.66
+    }
+  },
+  "153": {
+    "class_type": "ImageSharpen",
+    "inputs": {
+      "image": [
+        "139",
+        0
+      ],
+      "sharpen_radius": 1,
+      "sigma": 0.95,
+      "alpha": 0.6
+    }
+  },
+  "107": {
+    "class_type": "ReferenceMultiLatent",
+    "inputs": {
+      "positive": [
+        "106",
+        0
+      ],
+      "vae": [
+        "105",
+        0
+      ],
+      "resolution": "keep resolution",
+      "images.image0": [
+        "153",
+        0
+      ]
+    }
+  },
+  "108": {
+    "class_type": "BasicGuider",
+    "inputs": {
+      "model": [
+        "103",
+        0
+      ],
+      "conditioning": [
+        "107",
+        0
+      ]
+    }
+  },
+  "109": {
+    "class_type": "RandomNoise",
+    "inputs": {
+      "noise_seed": 946211
+    }
+  },
+  "110": {
+    "class_type": "Ideogram4Scheduler",
+    "inputs": {
+      "steps": 12,
+      "width": 1920,
+      "height": 1920,
+      "mu": 1.25,
+      "std": 2.25,
+      "alpha": 0.25
+    }
+  },
+  "111": {
+    "class_type": "EmptyFlux2LatentImage",
+    "inputs": {
+      "width": 1920,
+      "height": 1920,
+      "batch_size": 1
+    }
+  },
+  "112": {
+    "class_type": "KSamplerSelect",
+    "inputs": {
+      "sampler_name": "euler"
+    }
+  },
+  "113": {
+    "class_type": "SamplerCustomAdvanced",
+    "inputs": {
+      "noise": [
+        "109",
+        0
+      ],
+      "guider": [
+        "108",
+        0
+      ],
+      "sampler": [
+        "112",
+        0
+      ],
+      "sigmas": [
+        "110",
+        0
+      ],
+      "latent_image": [
+        "111",
+        0
+      ]
+    }
+  },
+  "114": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "113",
+        0
+      ],
+      "vae": [
+        "105",
+        0
+      ]
+    }
+  },
+  "115": {
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": [
+        "102",
+        0
+      ],
+      "upscale_method": "bicubic",
+      "width": 1920,
+      "height": 1920,
+      "crop": "disabled"
+    }
+  },
+  "116": {
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": [
+        "114",
+        0
+      ],
+      "upscale_method": "area",
+      "width": 480,
+      "height": 480,
+      "crop": "disabled"
+    }
+  },
+  "117": {
+    "class_type": "CV_OpticalFlowFarneback",
+    "inputs": {
+      "frame_a": [
+        "139",
+        0
+      ],
+      "frame_b": [
+        "116",
+        0
+      ],
+      "pyr_scale": 0.5,
+      "levels": 1,
+      "winsize": 17,
+      "iterations": 2,
+      "poly_n": 5,
+      "poly_sigma": 1.2,
+      "window": "box (faster)"
+    }
+  },
+  "118": {
+    "class_type": "CV_IdentityMap",
+    "inputs": {
+      "image": [
+        "114",
+        0
+      ]
+    }
+  },
+  "119": {
+    "class_type": "CV_FlowMap",
+    "inputs": {
+      "map_x": [
+        "118",
+        0
+      ],
+      "map_y": [
+        "118",
+        1
+      ],
+      "flow": [
+        "117",
+        0
+      ],
+      "scale": 2.88
+    }
+  },
+  "120": {
+    "class_type": "cv2_remap",
+    "inputs": {
+      "src": [
+        "114",
+        0
+      ],
+      "map1": [
+        "119",
+        0
+      ],
+      "map2": [
+        "119",
+        1
+      ],
+      "interpolation": "INTER_CUBIC",
+      "borderMode": "BORDER_REFLECT_101"
+    }
+  },
+  "121": {
+    "class_type": "cv2_medianBlur",
+    "inputs": {
+      "src": [
+        "120",
+        0
+      ],
+      "ksize": 5
+    }
+  },
+  "122": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "image1": [
+        "121",
+        0
+      ],
+      "image2": [
+        "121",
+        0
+      ],
+      "blend_factor": 0.49,
+      "blend_mode": "screen"
+    }
+  },
+  "123": {
+    "class_type": "cv2_min",
+    "inputs": {
+      "src1": [
+        "120",
+        0
+      ],
+      "src2": [
+        "122",
+        0
+      ]
+    }
+  },
+  "124": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "image1": [
+        "120",
+        0
+      ],
+      "image2": [
+        "123",
+        0
+      ],
+      "blend_factor": 0.86,
+      "blend_mode": "normal"
+    }
+  },
+  "125": {
+    "class_type": "NKDFrequencySeparate",
+    "inputs": {
+      "image": [
+        "124",
+        0
+      ],
+      "method": "Gaussian",
+      "radius": 17,
+      "edge_threshold": 0.1,
+      "mode": "Subtract",
+      "detail": "RGB",
+      "linear": false
+    }
+  },
+  "126": {
+    "class_type": "NKDFrequencySeparate",
+    "inputs": {
+      "image": [
+        "115",
+        0
+      ],
+      "method": "Gaussian",
+      "radius": 17,
+      "edge_threshold": 0.1,
+      "mode": "Subtract",
+      "detail": "RGB",
+      "linear": false
+    }
+  },
+  "127": {
+    "class_type": "NKDFrequencyCombine",
+    "inputs": {
+      "high_frequency": [
+        "125",
+        0
+      ],
+      "low_frequency": [
+        "126",
+        1
+      ],
+      "mode": "Subtract",
+      "linear": false,
+      "detail_strength": 0.76,
+      "mask_feather": 0.0
+    }
+  },
+  "128": {
+    "class_type": "DOGMAEvidenceGateV381",
+    "inputs": {
+      "generated": [
+        "127",
+        0
+      ],
+      "source": [
+        "115",
+        0
+      ],
+      "flat_generated_weight": 0.0,
+      "low_threshold": 0.021,
+      "high_threshold": 0.043,
+      "proxy_long_side": 480,
+      "support_grow": 3
+    }
+  },
+  "129": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "image1": [
+        "128",
+        0
+      ],
+      "image2": [
+        "127",
+        0
+      ],
+      "blend_factor": 0.94,
+      "blend_mode": "normal"
+    }
+  },
+  "130": {
+    "class_type": "GetImageSize",
+    "inputs": {
+      "image": [
+        "138",
+        1
+      ]
+    }
+  },
+  "131": {
+    "class_type": "easy mathInt",
+    "inputs": {
+      "a": [
+        "130",
+        0
+      ],
+      "b": 4,
+      "operation": "multiply"
+    }
+  },
+  "132": {
+    "class_type": "easy mathInt",
+    "inputs": {
+      "a": [
+        "130",
+        1
+      ],
+      "b": 4,
+      "operation": "multiply"
+    }
+  },
+  "154": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "image1": [
+        "115",
+        0
+      ],
+      "image2": [
+        "115",
+        0
+      ],
+      "blend_factor": 0.75,
+      "blend_mode": "screen"
+    }
+  },
+  "155": {
+    "class_type": "cv2_min",
+    "inputs": {
+      "src1": [
+        "129",
+        0
+      ],
+      "src2": [
+        "154",
+        0
+      ]
+    }
+  },
+  "156": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "image1": [
+        "129",
+        0
+      ],
+      "image2": [
+        "155",
+        0
+      ],
+      "blend_factor": 0.67,
+      "blend_mode": "normal"
+    }
+  },
+  "133": {
+    "class_type": "ImageMergeTileList",
+    "inputs": {
+      "image_list": [
+        "156",
+        0
+      ],
+      "final_width": [
+        "131",
+        0
+      ],
+      "final_height": [
+        "132",
+        0
+      ],
+      "overlap": 480
+    }
+  },
+  "140": {
+    "class_type": "easy mathInt",
+    "inputs": {
+      "a": [
+        "138",
+        2
+      ],
+      "b": 4,
+      "operation": "multiply"
+    }
+  },
+  "141": {
+    "class_type": "easy mathInt",
+    "inputs": {
+      "a": [
+        "138",
+        3
+      ],
+      "b": 4,
+      "operation": "multiply"
+    }
+  },
+  "142": {
+    "class_type": "ImageScaleBy",
+    "inputs": {
+      "image": [
+        "69",
+        0
+      ],
+      "scale_by": 4.0,
+      "upscale_method": "bicubic"
+    }
+  },
+  "143": {
+    "class_type": "ImageCompositeMasked",
+    "inputs": {
+      "destination": [
+        "142",
+        0
+      ],
+      "source": [
+        "133",
+        0
+      ],
+      "x": [
+        "140",
+        0
+      ],
+      "y": [
+        "141",
+        0
+      ],
+      "resize_source": false
+    }
+  },
+  "160": {
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": [
+        "69",
+        0
+      ],
+      "upscale_method": "area",
+      "width": 16,
+      "height": 16,
+      "crop": "disabled"
+    }
+  },
+  "161": {
+    "class_type": "ImageCrop",
+    "inputs": {
+      "image": [
+        "160",
+        0
+      ],
+      "x": 0,
+      "y": 0,
+      "width": 1,
+      "height": 1
+    }
+  },
+  "159": {
+    "class_type": "GetImageSize",
+    "inputs": {
+      "image": [
+        "69",
+        0
+      ]
+    }
+  },
+  "144": {
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": [
+        "161",
+        0
+      ],
+      "width": [
+        "159",
+        0
+      ],
+      "height": [
+        "159",
+        1
+      ],
+      "upscale_method": "nearest-exact",
+      "crop": "disabled"
+    }
+  },
+  "145": {
+    "class_type": "cv2_absdiff",
+    "inputs": {
+      "src1": [
+        "69",
+        0
+      ],
+      "src2": [
+        "144",
+        0
+      ]
+    }
+  },
+  "146": {
+    "class_type": "ImageToMask",
+    "inputs": {
+      "image": [
+        "145",
+        0
+      ],
+      "channel": "blue"
+    }
+  },
+  "147": {
+    "class_type": "ThresholdMask",
+    "inputs": {
+      "mask": [
+        "146",
+        0
+      ],
+      "value": 0.072
+    }
+  },
+  "148": {
+    "class_type": "GrowMask",
+    "inputs": {
+      "mask": [
+        "147",
+        0
+      ],
+      "expand": 2,
+      "tapered_corners": true
+    }
+  },
+  "157": {
+    "class_type": "CV_FillHoles",
+    "inputs": {
+      "image": [
+        "148",
+        0
+      ]
+    }
+  },
+  "158": {
+    "class_type": "GrowMask",
+    "inputs": {
+      "mask": [
+        "157",
+        0
+      ],
+      "expand": -2,
+      "tapered_corners": true
+    }
+  },
+  "149": {
+    "class_type": "ImpactGaussianBlurMask",
+    "inputs": {
+      "mask": [
+        "158",
+        0
+      ],
+      "kernel_size": 2,
+      "sigma": 0.52
+    }
+  },
+  "150": {
+    "class_type": "ImageScaleBy",
+    "inputs": {
+      "image": [
+        "69",
+        0
+      ],
+      "scale_by": 4.0,
+      "upscale_method": "bilinear"
+    }
+  },
+  "151": {
+    "class_type": "ImageCompositeMasked",
+    "inputs": {
+      "destination": [
+        "150",
+        0
+      ],
+      "source": [
+        "143",
+        0
+      ],
+      "mask": [
+        "149",
+        0
+      ],
+      "x": 0,
+      "y": 0,
+      "resize_source": false
+    }
+  },
+  "152": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "image1": [
+        "151",
+        0
+      ],
+      "image2": [
+        "151",
+        0
+      ],
+      "blend_factor": 0.0,
+      "blend_mode": "normal"
+    }
+  },
+  "168": {
+    "class_type": "DOGMASR11Intermedio",
+    "inputs": {
+      "image": [
+        "152",
+        0
+      ]
+    }
+  },
+  "202": {
+    "class_type": "ImageScaleBy",
+    "inputs": {
+      "image": [
+        "168",
+        0
+      ],
+      "upscale_method": "area",
+      "scale_by": 0.25
+    }
+  },
+  "203": {
+    "class_type": "ImageBlur",
+    "inputs": {
+      "image": [
+        "202",
+        0
+      ],
+      "blur_radius": 4,
+      "sigma": 1.8
+    }
+  },
+  "204": {
+    "class_type": "cv2_absdiff",
+    "inputs": {
+      "src1": [
+        "202",
+        0
+      ],
+      "src2": [
+        "203",
+        0
+      ]
+    }
+  },
+  "205": {
+    "class_type": "ImageToMask",
+    "inputs": {
+      "image": [
+        "204",
+        0
+      ],
+      "channel": "green"
+    }
+  },
+  "206": {
+    "class_type": "ThresholdMask",
+    "inputs": {
+      "mask": [
+        "205",
+        0
+      ],
+      "value": 0.062
+    }
+  },
+  "207": {
+    "class_type": "MaskBoundingBox+",
+    "inputs": {
+      "mask": [
+        "206",
+        0
+      ],
+      "padding": 28,
+      "blur": 0,
+      "image_optional": [
+        "202",
+        0
+      ]
+    }
+  },
+  "208": {
+    "class_type": "easy mathInt",
+    "inputs": {
+      "a": [
+        "207",
+        2
+      ],
+      "b": 4,
+      "operation": "multiply"
+    }
+  },
+  "209": {
+    "class_type": "easy mathInt",
+    "inputs": {
+      "a": [
+        "207",
+        3
+      ],
+      "b": 4,
+      "operation": "multiply"
+    }
+  },
+  "210": {
+    "class_type": "easy mathInt",
+    "inputs": {
+      "a": [
+        "207",
+        4
+      ],
+      "b": 4,
+      "operation": "multiply"
+    }
+  },
+  "211": {
+    "class_type": "easy mathInt",
+    "inputs": {
+      "a": [
+        "207",
+        5
+      ],
+      "b": 4,
+      "operation": "multiply"
+    }
+  },
+  "212": {
+    "class_type": "ImageCrop",
+    "inputs": {
+      "image": [
+        "168",
+        0
+      ],
+      "x": [
+        "208",
+        0
+      ],
+      "y": [
+        "209",
+        0
+      ],
+      "width": [
+        "210",
+        0
+      ],
+      "height": [
+        "211",
+        0
+      ]
+    }
+  },
+  "213": {
+    "class_type": "SplitImageToTileList",
+    "inputs": {
+      "image": [
+        "212",
+        0
+      ],
+      "tile_width": 1024,
+      "tile_height": 1024,
+      "overlap": 112
+    }
+  },
+  "214": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3.5_9b_w4a8_gptq.safetensors",
+      "type": "moss_image",
+      "device": "default"
+    }
+  },
+  "215": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "flux2-vae.safetensors"
+    }
+  },
+  "216": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "SolordZ_MOSS_realism_v1_bf16.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "217": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "214",
+        0
+      ],
+      "text": "A fragment of a documentary photograph of a historic farm in northern Italy, all surfaces in the same focus. The existing architectural elements look exactly as they did in the old survey photograph. Real natural daylight, mellow color, gently weathered matte surfaces, fine grains of sand, ordinary traces of age, restrained shallow relief. Where exposed brick is present the original courses run straight in thin mortar. Preserve plaster, iron, wood, tiles and smooth open sky wherever visible. Natural unretouched photograph."
+    }
+  },
+  "218": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "214",
+        0
+      ],
+      "text": "raised relief, carved ornament, scallops, embossed shapes, decorative repeating pattern, chipped outlines, painted, plastic CGI, sharpening halos, artificial grain, exaggerated black lines, dust spots, pigeon droppings, blur, overprocessed, extra windows, plants on walls, weeds, leaves, twigs, modern glass panes, new objects, vignette, text, frame"
+    }
+  },
+  "219": {
+    "class_type": "VAEEncode",
+    "inputs": {
+      "pixels": [
+        "213",
+        0
+      ],
+      "vae": [
+        "215",
+        0
+      ]
+    }
+  },
+  "220": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": [
+        "216",
+        0
+      ],
+      "positive": [
+        "217",
+        0
+      ],
+      "negative": [
+        "218",
+        0
+      ],
+      "latent_image": [
+        "219",
+        0
+      ],
+      "seed": 1730988,
+      "steps": 12,
+      "cfg": 2.5,
+      "sampler_name": "er_sde",
+      "scheduler": "beta",
+      "denoise": 0.53
+    }
+  },
+  "221": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "220",
+        0
+      ],
+      "vae": [
+        "215",
+        0
+      ]
+    }
+  },
+  "222": {
+    "class_type": "NKDFrequencySeparate",
+    "inputs": {
+      "image": [
+        "221",
+        0
+      ],
+      "method": "Gaussian",
+      "radius": 26,
+      "edge_threshold": 0.1,
+      "mode": "Subtract",
+      "detail": "RGB",
+      "linear": false
+    }
+  },
+  "223": {
+    "class_type": "NKDFrequencySeparate",
+    "inputs": {
+      "image": [
+        "213",
+        0
+      ],
+      "method": "Gaussian",
+      "radius": 26,
+      "edge_threshold": 0.1,
+      "mode": "Subtract",
+      "detail": "RGB",
+      "linear": false
+    }
+  },
+  "224": {
+    "class_type": "NKDFrequencyCombine",
+    "inputs": {
+      "high_frequency": [
+        "222",
+        0
+      ],
+      "low_frequency": [
+        "223",
+        1
+      ],
+      "mode": "Subtract",
+      "linear": false,
+      "detail_strength": 0.99,
+      "mask_feather": 0.0
+    }
+  },
+  "225": {
+    "class_type": "ImageBlend",
+    "inputs": {
+      "image1": [
+        "224",
+        0
+      ],
+      "image2": [
+        "221",
+        0
+      ],
+      "blend_factor": 0.26,
+      "blend_mode": "normal"
+    }
+  },
+  "226": {
+    "class_type": "DOGMASR11Ricomponi",
+    "inputs": {
+      "tasselli": [
+        "225",
+        0
+      ],
+      "base": [
+        "168",
+        0
+      ],
+      "x": [
+        "208",
+        0
+      ],
+      "y": [
+        "209",
+        0
+      ],
+      "larghezza": [
+        "210",
+        0
+      ],
+      "altezza": [
+        "211",
+        0
+      ],
+      "sovrapposizione": 112,
+      "profilo": true,
+      "raccordo": 13
+    }
+  }
+}
