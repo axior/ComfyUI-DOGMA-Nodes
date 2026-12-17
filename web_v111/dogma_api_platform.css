@@ -225,3 +225,30 @@
 .dap-card .dap-download-retry[hidden]{display:none}
 .dap-card .dap-download-retry:not([hidden]){display:block;position:absolute;z-index:4;bottom:15%;left:50%;transform:translateX(-50%);background:#151515;color:#eee;border:1px solid #666;padding:7px 12px;border-radius:20px;white-space:nowrap;cursor:pointer;font:12px Arial,sans-serif}
 .dap-card .dap-download-retry:hover{border-color:#ff712d}
+
+/* Generated items retain the time even when a long filename is truncated. */
+.dap-viewer-modal>header>.dap-viewer-titles{display:flex;align-items:center;gap:24px;min-width:0}
+.dap-viewer-title{display:flex;align-items:baseline;gap:12px;min-width:0}
+.dap-viewer-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.dap-viewer-title time{flex:none;color:#aaa;font-variant-numeric:tabular-nums}
+.dap-viewer-modal>header>.dap-icon-button{flex:none}
+.dap-ab-layout{margin-left:auto;display:flex;align-items:center;gap:2px;border-radius:20px;border:1px solid #333;padding:2px}
+.dap-ab-layout>button{color:#aaa;background:none;border:1px solid transparent;border-radius:18px;padding:5px 12px;font:10px 'Roboto Mono',monospace}
+.dap-ab-layout>button[aria-pressed=true]{color:var(--orange);border-color:var(--orange)}
+.dap-ab-layout>button:hover{color:var(--orange)}
+.dap-video-compare.dap-wipe{display:block;isolation:isolate}
+.dap-wipe>.dap-video-panel{position:absolute;inset:0;background:#010101}
+.dap-wipe>.dap-video-panel:first-child{clip-path:inset(0 calc(100% - var(--dap-split)) 0 0);z-index:1}
+.dap-wipe>.dap-video-panel:nth-child(2)>span{left:auto;right:12px}
+.dap-wipe>.dap-video-panel>span{background:#0009;padding:3px 7px;border-radius:4px;font:12px 'Roboto Mono',monospace;color:#fff}
+.dap-ab-slider{position:absolute;inset:0;z-index:2;cursor:ew-resize;touch-action:none;user-select:none;outline-offset:-2px}
+.dap-ab-slider>.dap-compare-line{left:clamp(0px,var(--dap-split),calc(100% - 1px));opacity:1;mix-blend-mode:normal;box-shadow:0 0 3px #000b}
+.dap-ab-slider:focus-visible{outline:1px solid var(--orange)}
+.dap-video-sync>input{min-width:0}
+.dap-video-sync>span{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:740px){
+ .dap-viewer-modal>header>.dap-viewer-titles{flex-direction:column;align-items:stretch;gap:4px}
+ .dap-viewer-title{gap:7px}
+ .dap-video-sync{gap:6px;padding:10px 0;font-size:10px}
+ .dap-video-sync>button{padding:5px 8px}
+}

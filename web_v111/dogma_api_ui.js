@@ -2,7 +2,7 @@ import {restoreVideoReference,videoSource,hoverVideoCompare} from './dogma_api_v
 import {reconcileJob,trackPhase,jobLabel} from './dogma_api_execution.js?v=1.0.69';
 import {ALL_FAMILIES,copy,families,orderedFamilies,plannedJobs,compileBatch,validateState,titleParts,todayCode,filterResults,migrateState,activeReferences,visibleReferences,choicesFor,sortedChoices,safeName,orderResults,savedFilename,preparedMask,mediaKind,videoEngine,modelParameters,parameterKey,NANO_MODELS,selectNanoModel} from './dogma_api_core.js?v=1.0.73';
 import {icon} from './dogma_api_icons.js?v=1.0.57';
-import {hoverCompare,openViewer} from './dogma_api_viewer.js?v=1.0.73';
+import {hoverCompare,openViewer} from './dogma_api_viewer.js?v=1.0.74';
 import {referenceReorder,reorderReferences} from './dogma_api_reference_order.js?v=1.0.67';
 import {modelReorder} from './dogma_api_model_order.js?v=1.0.61';
 import {referenceEditor} from './dogma_api_reference_editor.js?v=1.0.57';
@@ -285,7 +285,7 @@ export class PlatformUI {
  selectCompare(item){
   const at=this.selection.findIndex(x=>x.id===item.id);
   if(at>=0)this.selection.splice(at,1);else{if(this.selection.length===2)this.selection=[];this.selection.push(item);}
-  this.updateSelection();if(this.selection.length===2){this.note('Confronto A/B · seleziona un’altra immagine per iniziare una nuova coppia.');this.compare();}else this.note(this.selection.length?'A selezionata · scegli il secondo risultato per aprire il confronto.':'Selezione confronto rimossa.');
+  this.updateSelection();if(this.selection.length===2){this.note('Confronto A/B · seleziona un altro risultato per iniziare una nuova coppia.');this.compare();}else this.note(this.selection.length?'A selezionata · scegli il secondo risultato per aprire il confronto.':'Selezione confronto rimossa.');
  }
  updateSelection(){for(const b of this.root?.querySelectorAll('[data-compare]')||[]){const n=this.selection.findIndex(x=>x.id===b.dataset.compare);b.textContent=n<0?'A\\B':n===0?'A':'B';b.classList.toggle('selected',n>=0);b.setAttribute('aria-pressed',String(n>=0));}}
  showPrompt(job){const box=this.modalBox('PROMPT','dap-prompt-modal',true),text=el('textarea');text.value=job.prompt||'Prompt non disponibile per questo output.';text.readOnly=true;text.setAttribute('aria-label','Prompt originale');box.append(text,btn('Copia prompt',async e=>{const button=e.currentTarget;try{await navigator.clipboard.writeText(text.value);button.textContent='Copiato';}catch{text.select();}},'dap-outline'));}
