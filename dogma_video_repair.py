@@ -437,24 +437,37 @@ def _verify(source, output, meta):
         raise ValueError('La verifica audio non è riuscita: originale conservato.')
 
 
-def repair_video(source, output, model_directory, cancel=None, progress=None, device=None, flux=False):
+def repair_video(source, output, model_directory, cancel=None, progress=None, device=None, flux=False, happywan=False):
     """Write a second file atomically. Failure never damages the original."""
     import av
     source,output=Path(source).resolve(),Path(output).resolve()
     if source==output or output.exists():
         raise ValueError('Il fix richiede un nuovo file, distinto dall’originale.')
     start=time.perf_counter()
-    meta,thumbs,metrics=analyze(source,cancel,(lambda stage,p:progress(stage,p*.75)) if flux and progress else progress)
+    meta,thumbs,metrics=analyze(source,cancel,(lambda stage,p:progress(stage,p*.75)) if (flux or happywan) and progress else progress)
     times=np.array(meta['pts'],dtype=float)*float(Fraction(meta['time_base']))
-    if flux:
+    slow=set()
+    if happywan:
+        from .dogma_happywan_motion import plan_happywan, happywan_quality, slow_pairs, slow_frame
+        requests,details=plan_happywan(thumbs,metrics,times,Fraction(meta['fps']),cancel,progress)
+    elif flux:
         from .dogma_flux_motion import plan_flux, flux_quality
         requests,details,checks=plan_flux(thumbs,metrics,times,Fraction(meta['fps']),cancel,progress)
     else:
         requests,details=plan_repair(metrics,times,Fraction(meta['fps']))
-    camera_actual,camera_target,camera_enabled,camera_details=plan_camera(metrics,times,Fraction(meta['fps']),details,thumbs[0].shape)
+    if happywan:
+        # Keep the shot geometry and lens movement intact. Only retime local motion.
+        camera_enabled=np.zeros(len(metrics),dtype=bool)
+        camera_details={'shots':[]}
+    else:
+        camera_actual,camera_target,camera_enabled,camera_details=plan_camera(metrics,times,Fraction(meta['fps']),details,thumbs[0].shape)
     report=dict(version=2,engine='RIFE 4.26 + restrained camera refinement',**{k:meta[k] for k in ('frames','fps','width','height','bit_depth','duration','audio_streams','analysis_seconds')},**details,
                 camera_refinement=camera_details)
-    if flux:
+    if happywan:
+        slow=slow_pairs(requests,metrics,meta)
+        report.update(version=4,engine='HappyWan adaptive cadence',optical_flow_frames=len(slow),
+                      rife_frames=len(requests)-len(slow))
+    elif flux:
         report.update(version=3,engine='FLUX trajectory cadence + RIFE 4.26')
     output.parent.mkdir(parents=True,exist_ok=True)
     fd,temp=tempfile.mkstemp(prefix='.dogma-fix-',suffix='.mp4',dir=output.parent);os.close(fd);temp=Path(temp)
@@ -464,15 +477,15 @@ def repair_video(source, output, model_directory, cancel=None, progress=None, de
             shutil.copyfile(source,temp)
             report.update(status='unchanged',interpolated_frames=0,encoder='stream copy')
         else:
-            weights=model_file(model_directory,cancel,progress)
+            weights=model_file(model_directory,cancel,progress) if len(slow)<len(requests) else None
             if progress:progress('Attesa correzione video',.2)
             # Bound GPU/RAM use when several API branches finish together.
             while not _RENDER_LOCK.acquire(timeout=.1):_check(cancel)
             try:
                 _check(cancel)
-                interpolator=Interpolator(weights,device,meta)
+                if weights:interpolator=Interpolator(weights,device,meta)
                 out,video_out,codec=_encoder(temp,meta)
-                report['encoder']=codec;report['device']=str(interpolator.device)
+                report['encoder']=codec;report['device']=str(interpolator.device) if interpolator else 'cpu'
                 render_start=time.perf_counter();cache={};current=-1;corrected_thumbs=list(thumbs);shifted=[];largest_shift=np.zeros(2)
                 with av.open(str(source)) as incoming:
                     original_video=incoming.streams.video[0];original_video.thread_type='AUTO';original_video.thread_count=4
@@ -490,7 +503,9 @@ def repair_video(source, output, model_directory, cancel=None, progress=None, de
                         left,right,alpha=requests.get(i,(i,i,0.))
                         while current<max(i,right):
                             current+=1;cache[current]=next(frames)
-                        if i in requests:
+                        if i in slow:
+                            frame=slow_frame(cache[left],cache[right],alpha,meta)
+                        elif i in requests:
                             frame=(interpolator.frame(cache[left],cache[right],alpha) if left!=right else
                                    cache[left].reformat(format='rgb48le',src_colorspace=_matrix(meta),
                                                         src_color_range=meta['color_range'] or 1,dst_color_range=2))
@@ -539,7 +554,10 @@ def repair_video(source, output, model_directory, cancel=None, progress=None, de
                         v=np.array([rows[j]['motion'] for j in range(left+1,right+1)])
                         if v.size>2:value.append(float(np.std(v)/max(.01,np.mean(v))))
                     return float(np.mean(value)) if value else None
-                if flux:
+                if happywan:
+                    report['motion_jitter_before']=happywan_quality(metrics,times,details)
+                    report['motion_jitter_after']=happywan_quality(after,times,details)
+                elif flux:
                     report['motion_jitter_before']=flux_quality(thumbs,times,checks,cancel)
                     report['motion_jitter_after']=flux_quality(corrected_thumbs,times,checks,cancel)
                 else:
@@ -554,7 +572,7 @@ def repair_video(source, output, model_directory, cancel=None, progress=None, de
                 report['camera_jerk_before']=camera_jerk(metrics);report['camera_jerk_after']=camera_jerk(after)
                 camera_worse=np.any(largest_shift>np.array([meta['width'],meta['height']])*.004) or (report['camera_jerk_before'] and (report['camera_jerk_after']['rms']>report['camera_jerk_before']['rms']*.9
                                or report['camera_jerk_after']['peak']>report['camera_jerk_before']['peak']))
-                if (flux and (report['motion_jitter_before'] is None or report['motion_jitter_after'] is None)) or camera_worse or (report['motion_jitter_before'] is not None and report['motion_jitter_after']>report['motion_jitter_before']*.95):
+                if ((flux or happywan) and (report['motion_jitter_before'] is None or report['motion_jitter_after'] is None)) or camera_worse or (report['motion_jitter_before'] is not None and report['motion_jitter_after']>report['motion_jitter_before']*.95):
                     shutil.copyfile(source,temp)
                     report.update(status='skipped_quality',interpolated_frames=0)
                     report['camera_refinement']['adjusted_frames']=0

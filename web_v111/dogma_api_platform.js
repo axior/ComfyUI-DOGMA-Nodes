@@ -1,7 +1,7 @@
 import { app } from '../../scripts/app.js';
 import { api } from '../../scripts/api.js';
-import { PlatformUI } from './dogma_api_ui.js?v=1.0.71';
-import { ALL_FAMILIES,copy,migrateState,activeReferences,inputSpec,viewParameters,parameterSpecs,modelValues,modelType,modelParameters,parameterKey,happywanMediaInputs,fluxVideoInputs,mediaKind } from './dogma_api_core.js?v=1.0.71';
+import { PlatformUI } from './dogma_api_ui.js?v=1.0.73';
+import { ALL_FAMILIES,copy,migrateState,activeReferences,inputSpec,viewParameters,parameterSpecs,modelValues,modelType,modelParameters,parameterKey,happywanMediaInputs,fluxVideoInputs,mediaKind } from './dogma_api_core.js?v=1.0.73';
 const ROOT=new URL('.',import.meta.url);
 const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('dogma_api_platform.css?v=1.0.69',ROOT);document.head.append(css);
 let opened=null,queueLock=false;

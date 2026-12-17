@@ -425,7 +425,7 @@ class DOGMAAPIVideoOutputV2:
                     management.throw_exception_if_processing_interrupted()
                 fixed=source.with_name(source.stem+'_FIX.mp4')
                 report=repair_video(source,fixed,Path(folder_paths.models_dir)/'DOGMA'/'rife',
-                                    cancel=check_cancel,progress=progress,flux=flux)
+                                    cancel=check_cancel,progress=progress,flux=flux,happywan=data.get('family')=='happywan')
                 data['repair']=report
                 files.append({'filename':fixed.name,'subfolder':subfolder,'type':'output','format':'video/mp4',
                               'variant':'repaired' if report['status']=='repaired' else 'checked'})

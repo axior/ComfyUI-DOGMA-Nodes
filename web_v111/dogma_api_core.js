@@ -233,7 +233,7 @@ export function compileBatch(s,jobs,baseSeed,specFor){
   else{if(f.key==='gpt')inputs.n=1;images.forEach((x,j)=>inputs[`${f.key==='flux'?'':'model.'}images.image_${j+1}`]=x.link);}
   const gen=String(10000+i*10),save=String(10001+i*10);
   const videoEdit=s.mode==='video'&&(type==='Flux31ReferenceToVideoNode'&&videos.length>0||type==='HappyWanVideoEditApi'||type==='ByteDance2ReferenceNodeV2'&&inputs['model.task_type']==='edit');
-  Object.assign(job,{seed,generator:gen,output:save,videoEdit,videoRepair:s.mode==='video'&&['seedance','fluxvideo'].includes(f.key)&&!!s.videoRepair,modelType:type,project:s.project||'',scene:s.scene||'',workspace:s.workspace||'',filename:titleParts(s).join('_'),imageEdit:s.mode==='image'&&s.imageEdit,baseReference:videoEdit&&videos.length?copy(videos[0].ref):s.mode==='image'&&s.imageEdit&&images.length?copy(images[0].ref):null,prompt,parameters:copy(inputs)});
+  Object.assign(job,{seed,generator:gen,output:save,videoEdit,videoRepair:s.mode==='video'&&['seedance','fluxvideo','happywan'].includes(f.key)&&!!s.videoRepair,modelType:type,project:s.project||'',scene:s.scene||'',workspace:s.workspace||'',filename:titleParts(s).join('_'),imageEdit:s.mode==='image'&&s.imageEdit,baseReference:videoEdit&&videos.length?copy(videos[0].ref):s.mode==='image'&&s.imageEdit&&images.length?copy(images[0].ref):null,prompt,parameters:copy(inputs)});
   if(job.baseReference)delete job.baseReference.editorDraft;
   output[gen]={class_type:type,inputs,_meta:{title:`${f.name} ${job.index+1}`}};
   const metadata={...copy(job),session:s.session,prefix:prefix(s,f),date:s.dateMode==='today'?todayCode():s.date,appendDate:s.appendDate};delete metadata.images;delete metadata.parameters;
